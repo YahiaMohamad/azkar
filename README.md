@@ -32,8 +32,10 @@ python3 tools/validate_azkar.py
 
 ## البناء
 
-كل push بيبني الـ APK على GitHub Actions (Flutter 3.50.1، JDK 17)، وتلاقي
-`app-arm64-v8a-release.apk` في **Actions → آخر run → Artifacts**.
+كل push بيبني الـ APK على GitHub Actions (Flutter 3.50.1، JDK 17)، وآخر نسخة
+بتتنزل على طول من:
+
+**https://github.com/YahiaMohamad/azkar/releases/download/latest/azkar.apk**
 
 الـ workflow كمان:
 - بيحمّل خطوط Cairo وAmiri مرة واحدة لو مش موجودة في الريبو (التطبيق نفسه عمره ما بيحمّل خط).
