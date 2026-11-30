@@ -52,14 +52,16 @@ class _AzkarReaderScreenState extends State<AzkarReaderScreen> {
               final finished = done >= entry.count;
               final fadl = entry.fadl;
 
-              return Container(
+              // Material (not a coloured Container) so the ExpansionTile's
+              // ripple paints on the card instead of being hidden behind it.
+              return Material(
+                color: finished
+                    ? scheme.secondaryContainer
+                    : scheme.surfaceContainerLow,
+                borderRadius: BorderRadius.circular(24),
+                clipBehavior: Clip.antiAlias,
+                child: Padding(
                 padding: const EdgeInsets.fromLTRB(18, 18, 18, 14),
-                decoration: BoxDecoration(
-                  color: finished
-                      ? scheme.secondaryContainer
-                      : scheme.surfaceContainerLow,
-                  borderRadius: BorderRadius.circular(24),
-                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -125,6 +127,7 @@ class _AzkarReaderScreenState extends State<AzkarReaderScreen> {
                       ),
                     ],
                   ],
+                ),
                 ),
               );
             },
