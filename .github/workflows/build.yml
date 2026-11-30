@@ -58,6 +58,9 @@ jobs:
           storeFile=$RUNNER_TEMP/azkar.jks
           EOF
 
+      - name: Bigger Gradle heap on the CI machine (spec 22.4 allows it on 8 GB+)
+        run: sed -i 's/^org.gradle.jvmargs=.*/org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8/' android/gradle.properties
+
       - run: flutter build apk --release --split-per-abi
 
       - name: Check the APK
