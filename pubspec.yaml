@@ -1,0 +1,36 @@
+name: salah_path
+description: أذكار — الأذكار والأدعية كلها على الجهاز بدون إنترنت.
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.9.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/azkar/
+
+  fonts:
+    - family: Amiri
+      fonts:
+        - asset: assets/fonts/Amiri-Regular.ttf
+    - family: Cairo
+      fonts:
+        - asset: assets/google_fonts/Cairo-Regular.ttf
+          weight: 400
+        - asset: assets/google_fonts/Cairo-Medium.ttf
+          weight: 500
+        - asset: assets/google_fonts/Cairo-SemiBold.ttf
+          weight: 600
+        - asset: assets/google_fonts/Cairo-Bold.ttf
+          weight: 700

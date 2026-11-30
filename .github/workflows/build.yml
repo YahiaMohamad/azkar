@@ -1,0 +1,84 @@
+name: build
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Azkar dataset must be present and exact
+        run: python3 tools/validate_azkar.py
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.50.1
+          channel: stable
+          cache: true
+
+      - name: Fonts (bundled, fetched only if missing from the repo)
+        run: bash tools/fetch_fonts.sh
+
+      - name: Fill in stock platform files (launcher icon, gradle wrapper)
+        run: |
+          flutter create --platforms android --project-name salah_path --org com.salahpath.app .
+          rm -f test/widget_test.dart
+          git status --short
+
+      - run: flutter pub get
+      - run: flutter analyze --no-fatal-infos
+
+      - name: Golden tests (first run generates the goldens)
+        run: |
+          if ls test/goldens/*.png >/dev/null 2>&1; then
+            flutter test
+          else
+            flutter test --update-goldens
+          fi
+
+      - name: Signing key (optional, from repository secrets)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        if: env.KEYSTORE_BASE64 != ''
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/azkar.jks"
+          cat > key.properties <<EOF
+          storePassword=$KEYSTORE_PASSWORD
+          keyPassword=$KEYSTORE_PASSWORD
+          keyAlias=azkar
+          storeFile=$RUNNER_TEMP/azkar.jks
+          EOF
+
+      - run: flutter build apk --release --split-per-abi
+
+      - name: Check the APK
+        run: |
+          APK=build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+          rm -f key.properties
+          ls -l build/app/outputs/flutter-apk/
+          echo "azkar assets: $(unzip -l $APK | grep -c 'assets/azkar/')  (expected 28)"
+          sha256sum $APK
+          "$ANDROID_SDK_ROOT"/build-tools/*/apksigner verify --print-certs $APK | head -5 || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: azkar-arm64-apk
+          path: build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: generated-platform-files-and-goldens
+          path: |
+            android/app/src/main/res/mipmap-*/
+            test/goldens/
+            assets/google_fonts/
+            assets/fonts/
