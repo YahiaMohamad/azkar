@@ -114,6 +114,8 @@ class _FontPickerState extends State<FontPicker> {
               'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ',
               style: TextStyle(
                 fontFamily: kReadFont,
+                // Any letter spacing pushes ayah numbers out of their marker.
+                letterSpacing: 0,
                 fontSize: store.fontSize,
                 height: 1.9,
               ),

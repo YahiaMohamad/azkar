@@ -274,6 +274,8 @@ class _DhikrCard extends StatelessWidget {
                                   textAlign: TextAlign.center,
                                   style: TextStyle(
                                     fontFamily: kReadFont,
+                                    // Any letter spacing pushes ayah numbers out of their marker.
+                                    letterSpacing: 0,
                                     fontSize: Store.instance.fontSize,
                                     height: 1.9,
                                   ),
@@ -516,6 +518,8 @@ class _ArticleScreenState extends State<ArticleScreen> {
                 shown.body,
                 style: TextStyle(
                   fontFamily: kReadFont,
+                  // Any letter spacing pushes ayah numbers out of their marker.
+                  letterSpacing: 0,
                   fontSize: Store.instance.fontSize - 2,
                   height: 1.9,
                 ),

@@ -322,6 +322,20 @@ void main() {
     });
   }
 
+  testWidgets('ayah numbers stay inside their marker', (tester) async {
+    await _prefs();
+    await _phone(tester);
+    await tester.pumpWidget(
+      _app(ReaderScreen(library: _library, categoryId: 1, startAt: 1)),
+    );
+    await tester.pumpAndSettle();
+    final text = find.textContaining('\u06dd').first;
+    final style = DefaultTextStyle.of(
+      tester.element(text),
+    ).style.merge(tester.widget<Text>(text).style);
+    expect(style.letterSpacing, 0);
+  });
+
   testWidgets('screens: fadl sheet', (tester) async {
     await _prefs();
     await _phone(tester);

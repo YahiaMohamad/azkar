@@ -108,6 +108,8 @@ class _SearchScreenState extends State<SearchScreen> {
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontFamily: kReadFont,
+                              // Any letter spacing pushes ayah numbers out of their marker.
+                              letterSpacing: 0,
                               fontSize: 19,
                               height: 1.7,
                               color: c.muted,

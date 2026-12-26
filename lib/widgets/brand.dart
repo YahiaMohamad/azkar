@@ -103,6 +103,8 @@ class NameVerse extends StatelessWidget {
           textAlign: TextAlign.center,
           style: TextStyle(
             fontFamily: kReadFont,
+            // Any letter spacing pushes ayah numbers out of their marker.
+            letterSpacing: 0,
             fontSize: size,
             height: 1.8,
             color: c.ink,
