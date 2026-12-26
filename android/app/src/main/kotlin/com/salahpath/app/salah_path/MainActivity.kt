@@ -42,7 +42,9 @@ class MainActivity : FlutterActivity() {
     private fun category(intent: Intent?): Int? {
         // Coming back from "recents" must not reopen the old shortcut.
         if (intent == null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return null
-        return intent.extras?.get("category")?.toString()?.toIntOrNull()
+        val id = intent.extras?.get("category")?.toString()?.toIntOrNull()
+        id?.let { Reminders.cancelShown(this, it) }
+        return id
     }
 
     private fun handle(call: MethodCall, result: MethodChannel.Result) {

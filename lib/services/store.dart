@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Overridable so tests can pin the time.
@@ -40,6 +41,9 @@ class Store {
 
   static late Store instance;
 
+  /// Bumped whenever reading progress changes.
+  static final progressRevision = ValueNotifier<int>(0);
+
   static Future<Store> load() async =>
       instance = Store._(await SharedPreferences.getInstance());
 
@@ -57,7 +61,12 @@ class Store {
     );
   }
 
-  Future<void> saveProgress(int category, Progress p) => _p.setString(
+  Future<void> saveProgress(int category, Progress p) async {
+    await _write(category, p);
+    progressRevision.value++;
+  }
+
+  Future<void> _write(int category, Progress p) => _p.setString(
     'progress_$category',
     json.encode({
       'day': dayKey(),
@@ -67,7 +76,10 @@ class Store {
     }),
   );
 
-  Future<void> clearProgress(int category) => _p.remove('progress_$category');
+  Future<void> clearProgress(int category) async {
+    await _p.remove('progress_$category');
+    progressRevision.value++;
+  }
 
   int get fontStep => _p.getInt('fontStep') ?? 2;
   set fontStep(int v) => _p.setInt('fontStep', v);

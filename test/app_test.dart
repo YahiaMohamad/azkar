@@ -228,6 +228,36 @@ void main() {
     await _shot(tester, 'done_reminder');
   });
 
+  testWidgets('home shows the set as finished after coming back', (
+    tester,
+  ) async {
+    await _prefs();
+    await _phone(tester);
+    final info = _library[1]!;
+    final last = info.count - 1;
+    await Store.instance.saveProgress(
+      1,
+      Progress(
+        index: last,
+        counts: {for (final e in info.entries.take(last)) e.id: e.count},
+      ),
+    );
+    await tester.pumpWidget(_app(HomeScreen(library: _library)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('كمّل'));
+    await tester.pumpAndSettle();
+    for (var i = 0; i < info.entries[last].count; i++) {
+      await tester.tap(find.byType(CounterButton));
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('مش دلوقتي'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('ارجع للرئيسية'));
+    await tester.pumpAndSettle();
+    expect(find.text('خلصتها النهارده ✓'), findsOneWidget);
+  });
+
   testWidgets('screens: home', (tester) async {
     await _prefs();
     await _phone(tester);

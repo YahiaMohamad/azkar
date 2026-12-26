@@ -60,6 +60,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     updater.addListener(_refresh);
+    Store.progressRevision.addListener(_refresh);
     updater.check();
     syncWidget(widget.library);
   }
@@ -68,6 +69,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     updater.removeListener(_refresh);
+    Store.progressRevision.removeListener(_refresh);
     super.dispose();
   }
 
@@ -85,10 +87,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _open(int id) async {
-    await Navigator.of(context).push(categoryRoute(widget.library, id));
-    _refresh();
-  }
+  void _open(int id) =>
+      Navigator.of(context).push(categoryRoute(widget.library, id));
 
   @override
   Widget build(BuildContext context) {
