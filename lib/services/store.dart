@@ -1,0 +1,99 @@
+import 'dart:convert';
+
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// Overridable so tests can pin the time.
+DateTime Function() clock = DateTime.now;
+
+/// An adhkar "day" starts at 3am, so late-night reading stays with its day.
+String dayKey([DateTime? at]) {
+  final d = (at ?? clock()).subtract(const Duration(hours: 3));
+  return '${d.year}-${d.month.toString().padLeft(2, '0')}-'
+      '${d.day.toString().padLeft(2, '0')}';
+}
+
+/// Which adhkar belong to this hour: morning, evening or sleep.
+int categoryForNow([DateTime? at]) {
+  final h = (at ?? clock()).hour;
+  if (h >= 3 && h < 15) return 1;
+  if (h >= 15 && h < 21) return 2;
+  return 11;
+}
+
+class Progress {
+  Progress({Map<int, int>? counts, this.index = 0, this.done = false})
+    : counts = counts ?? {};
+
+  final Map<int, int> counts;
+  int index;
+  bool done;
+
+  bool get started => counts.isNotEmpty;
+}
+
+const fontSizes = <double>[23, 25, 27, 31, 35];
+
+class Store {
+  Store._(this._p);
+
+  final SharedPreferences _p;
+
+  static late Store instance;
+
+  static Future<Store> load() async =>
+      instance = Store._(await SharedPreferences.getInstance());
+
+  Progress progress(int category) {
+    final raw = _p.getString('progress_$category');
+    if (raw == null) return Progress();
+    final j = json.decode(raw) as Map<String, dynamic>;
+    if (j['day'] != dayKey()) return Progress();
+    return Progress(
+      index: j['index'] as int,
+      done: j['done'] as bool,
+      counts: (j['counts'] as Map<String, dynamic>).map(
+        (k, v) => MapEntry(int.parse(k), v as int),
+      ),
+    );
+  }
+
+  Future<void> saveProgress(int category, Progress p) => _p.setString(
+    'progress_$category',
+    json.encode({
+      'day': dayKey(),
+      'index': p.index,
+      'done': p.done,
+      'counts': p.counts.map((k, v) => MapEntry('$k', v)),
+    }),
+  );
+
+  Future<void> clearProgress(int category) => _p.remove('progress_$category');
+
+  int get fontStep => _p.getInt('fontStep') ?? 2;
+  set fontStep(int v) => _p.setInt('fontStep', v);
+  double get fontSize => fontSizes[fontStep.clamp(0, fontSizes.length - 1)];
+
+  bool get onboarded => _p.getBool('onboarded') ?? false;
+  set onboarded(bool v) => _p.setBool('onboarded', v);
+
+  /// Don't offer the reminder again before this moment (ms since epoch).
+  int get reminderAskAfter => _p.getInt('reminderAskAfter') ?? 0;
+  set reminderAskAfter(int v) => _p.setInt('reminderAskAfter', v);
+
+  bool reminderOn(String slot) => _p.getBool('reminder_$slot') ?? false;
+  int reminderMinute(String slot) =>
+      _p.getInt('reminderAt_$slot') ??
+      (slot == 'morning' ? 6 * 60 + 30 : 16 * 60 + 30);
+  Future<void> saveReminder(String slot, bool on, int minuteOfDay) async {
+    await _p.setBool('reminder_$slot', on);
+    await _p.setInt('reminderAt_$slot', minuteOfDay);
+  }
+
+  int get lastUpdateCheck => _p.getInt('updateCheck') ?? 0;
+  set lastUpdateCheck(int v) => _p.setInt('updateCheck', v);
+  String? get knownRelease => _p.getString('knownRelease');
+  set knownRelease(String? v) =>
+      v == null ? _p.remove('knownRelease') : _p.setString('knownRelease', v);
+  int get updateHiddenUntil => _p.getInt('updateHidden') ?? 0;
+  set updateHiddenUntil(int v) => _p.setInt('updateHidden', v);
+}

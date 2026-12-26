@@ -17,12 +17,12 @@ class AzkarCategory {
   });
 
   factory AzkarCategory.fromJson(Map<String, dynamic> j) => AzkarCategory(
-        id: j['id'] as int,
-        order: j['order'] as int,
-        title: j['title'] as String,
-        count: j['count'] as int,
-        file: j['file'] as String,
-      );
+    id: j['id'] as int,
+    order: j['order'] as int,
+    title: j['title'] as String,
+    count: j['count'] as int,
+    file: j['file'] as String,
+  );
 }
 
 class AzkarEntry {
@@ -39,11 +39,11 @@ class AzkarEntry {
   });
 
   factory AzkarEntry.fromJson(Map<String, dynamic> j) => AzkarEntry(
-        id: j['id'] as int,
-        text: j['text'] as String,
-        count: j['count'] as int,
-        fadl: j['fadl'] as String?,
-      );
+    id: j['id'] as int,
+    text: j['text'] as String,
+    count: j['count'] as int,
+    fadl: j['fadl'] as String?,
+  );
 }
 
 class AzkarService {
@@ -54,10 +54,11 @@ class AzkarService {
     if (_categories != null) return _categories!;
     final raw = await rootBundle.loadString('assets/azkar/index.json');
     final j = json.decode(raw) as Map<String, dynamic>;
-    final list = (j['categories'] as List)
-        .map((e) => AzkarCategory.fromJson(e as Map<String, dynamic>))
-        .toList()
-      ..sort((a, b) => a.order.compareTo(b.order));
+    final list =
+        (j['categories'] as List)
+            .map((e) => AzkarCategory.fromJson(e as Map<String, dynamic>))
+            .toList()
+          ..sort((a, b) => a.order.compareTo(b.order));
     _categories = list;
     return list;
   }

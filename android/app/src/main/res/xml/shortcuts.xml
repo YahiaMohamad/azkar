@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+  <shortcut android:shortcutId="morning" android:enabled="true" android:icon="@drawable/ic_shortcut" android:shortcutShortLabel="@string/morning">
+    <intent android:action="android.intent.action.VIEW"
+        android:targetPackage="com.salahpath.app.azkar"
+        android:targetClass="com.salahpath.app.salah_path.MainActivity">
+      <extra android:name="category" android:value="1"/>
+    </intent>
+  </shortcut>
+  <shortcut android:shortcutId="evening" android:enabled="true" android:icon="@drawable/ic_shortcut" android:shortcutShortLabel="@string/evening">
+    <intent android:action="android.intent.action.VIEW"
+        android:targetPackage="com.salahpath.app.azkar"
+        android:targetClass="com.salahpath.app.salah_path.MainActivity">
+      <extra android:name="category" android:value="2"/>
+    </intent>
+  </shortcut>
+  <shortcut android:shortcutId="sleep" android:enabled="true" android:icon="@drawable/ic_shortcut" android:shortcutShortLabel="@string/sleep">
+    <intent android:action="android.intent.action.VIEW"
+        android:targetPackage="com.salahpath.app.azkar"
+        android:targetClass="com.salahpath.app.salah_path.MainActivity">
+      <extra android:name="category" android:value="11"/>
+    </intent>
+  </shortcut>
+</shortcuts>

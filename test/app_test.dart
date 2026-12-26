@@ -1,0 +1,309 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:salah_path/screens/done_screen.dart';
+import 'package:salah_path/screens/home_screen.dart';
+import 'package:salah_path/screens/onboarding_screen.dart';
+import 'package:salah_path/screens/reader_screen.dart';
+import 'package:salah_path/screens/sheets.dart';
+import 'package:salah_path/services/display.dart';
+import 'package:salah_path/services/library.dart';
+import 'package:salah_path/services/platform.dart';
+import 'package:salah_path/services/store.dart';
+import 'package:salah_path/services/updater.dart';
+import 'package:salah_path/theme/app_theme.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// Screenshots are only compared on the machine that made them: set SHOTS=1.
+final _shots = Platform.environment['SHOTS'] == '1';
+
+Future<void> _loadFont(String family, List<String> files) async {
+  final loader = FontLoader(family);
+  for (final f in files) {
+    final bytes = File(f).readAsBytesSync();
+    loader.addFont(Future.value(ByteData.view(bytes.buffer)));
+  }
+  await loader.load();
+}
+
+late Map<int, CategoryInfo> _library;
+
+Widget _app(Widget home, {ThemeMode mode = ThemeMode.light}) => MaterialApp(
+  debugShowCheckedModeBanner: false,
+  theme: AppTheme.light,
+  darkTheme: AppTheme.dark,
+  themeMode: mode,
+  locale: const Locale('ar'),
+  supportedLocales: const [Locale('ar')],
+  localizationsDelegates: GlobalMaterialLocalizations.delegates,
+  builder: (context, child) =>
+      Directionality(textDirection: TextDirection.rtl, child: child!),
+  home: home,
+);
+
+Future<void> _phone(WidgetTester tester) async {
+  tester.view.physicalSize = const Size(780, 1688);
+  tester.view.devicePixelRatio = 2;
+  addTearDown(tester.view.reset);
+}
+
+Future<void> _shot(WidgetTester tester, String name) async {
+  await tester.pumpAndSettle();
+  if (_shots) {
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('shots/$name.png'),
+    );
+  }
+}
+
+Future<void> _prefs([Map<String, Object> values = const {}]) async {
+  SharedPreferences.setMockInitialValues(values);
+  await Store.load();
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUpAll(() async {
+    await _loadFont('Plex', [
+      for (final w in ['Regular', 'Medium', 'SemiBold', 'Bold'])
+        'assets/fonts/IBMPlexSansArabic-$w.ttf',
+    ]);
+    await _loadFont('Scheherazade', [
+      for (final w in ['Regular', 'Medium', 'Bold'])
+        'assets/fonts/ScheherazadeNew-$w.ttf',
+    ]);
+    final root = Platform.environment['FLUTTER_ROOT'];
+    if (root != null) {
+      await _loadFont('MaterialIcons', [
+        '$root/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
+      ]);
+    }
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(Native.channel, (call) async => null);
+    _library = await loadLibrary();
+    clock = () => DateTime(2026, 12, 26, 7, 9);
+  });
+
+  group('data', () {
+    test('matches the index', () {
+      expect(_library.length, 27);
+      var total = 0;
+      for (final info in _library.values) {
+        expect(info.count, info.category.count, reason: info.title);
+        total += info.count;
+      }
+      expect(total, 320);
+    });
+
+    test('every entry is clean on screen', () {
+      final latin = RegExp('[A-Za-z]');
+      final western = RegExp('[0-9]');
+      final glued = RegExp('حِيمِ[\u0621-\u064A\u0671]');
+      for (final info in _library.values) {
+        for (final e in info.entries) {
+          final t = displayText(e.text);
+          expect(glued.hasMatch(t.body), isFalse, reason: 'basmala ${e.id}');
+          expect(
+            western.hasMatch('${t.body}${t.reference}'),
+            isFalse,
+            reason: 'digits ${e.id}',
+          );
+          if (e.fadl == null) continue;
+          final f = parseFadl(e.fadl!);
+          final all = '${f.body} ${f.sources.join(' ')}';
+          expect(all.contains('فتح الموقع'), isFalse, reason: '${e.id}');
+          expect(latin.hasMatch(all), isFalse, reason: 'latin ${e.id}: $all');
+          expect(western.hasMatch(all), isFalse, reason: 'digits ${e.id}');
+          expect(f.body, isNotEmpty, reason: 'body ${e.id}');
+          expect(f.sources, isNotEmpty, reason: 'sources ${e.id}');
+        }
+      }
+    });
+
+    test('plurals', () {
+      expect(adhkar(1), 'ذكر واحد');
+      expect(adhkar(2), 'ذكرين');
+      expect(adhkar(3), '٣ أذكار');
+      expect(adhkar(31), '٣١ ذكر');
+    });
+
+    test('the hour picks the set', () {
+      expect(categoryForNow(DateTime(2026, 1, 1, 7)), 1);
+      expect(categoryForNow(DateTime(2026, 1, 1, 17)), 2);
+      expect(categoryForNow(DateTime(2026, 1, 1, 23)), 11);
+      expect(categoryForNow(DateTime(2026, 1, 1, 2)), 11);
+    });
+
+    test('progress lasts for the day only', () async {
+      await _prefs();
+      await Store.instance.saveProgress(1, Progress(counts: {5: 2}, index: 3));
+      expect(Store.instance.progress(1).counts[5], 2);
+      clock = () => DateTime(2026, 12, 27, 7, 9);
+      expect(Store.instance.progress(1).started, isFalse);
+      clock = () => DateTime(2026, 12, 26, 7, 9);
+    });
+
+    test('updates only come from this repository', () {
+      String j(String url) =>
+          '{"versionCode":3001,"versionName":"2.0.1","apkUrl":"$url","sha256":"a"}';
+      expect(
+        Release.parse(
+          j(
+            'https://github.com/YahiaMohamad/azkar/releases/download/build-1/tumaanina.apk',
+          ),
+        ),
+        isNotNull,
+      );
+      expect(Release.parse(j('https://example.com/x.apk')), isNull);
+      expect(Release.parse('not json'), isNull);
+    });
+  });
+
+  testWidgets('a tap counts, is saved, and moves on by itself', (tester) async {
+    await _prefs();
+    await _phone(tester);
+    await tester.pumpWidget(
+      _app(ReaderScreen(library: _library, categoryId: 1, startAt: 0)),
+    );
+    await tester.pumpAndSettle();
+    final first = _library[1]!.entries.first;
+    for (var i = 0; i < first.count; i++) {
+      await tester.tap(find.byType(CounterButton));
+      await tester.pump();
+    }
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    expect(Store.instance.progress(1).counts[first.id], first.count);
+    expect(Store.instance.progress(1).index, 1);
+    expect(find.text('٢ من ${ar(_library[1]!.count)}'), findsOneWidget);
+  });
+
+  testWidgets('long press takes one back', (tester) async {
+    await _prefs();
+    await _phone(tester);
+    final info = _library[1]!;
+    final at = info.entries.indexWhere((e) => e.count >= 3);
+    await tester.pumpWidget(
+      _app(ReaderScreen(library: _library, categoryId: 1, startAt: at)),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(CounterButton));
+    await tester.tap(find.byType(CounterButton));
+    await tester.longPress(find.byType(CounterButton));
+    await tester.pumpAndSettle();
+    expect(Store.instance.progress(1).counts[info.entries[at].id], 1);
+  });
+
+  testWidgets('finishing the set shows the done screen and offers a reminder', (
+    tester,
+  ) async {
+    await _prefs();
+    await _phone(tester);
+    final info = _library[1]!;
+    final last = info.count - 1;
+    await Store.instance.saveProgress(
+      1,
+      Progress(
+        index: last,
+        counts: {for (final e in info.entries.take(last)) e.id: e.count},
+      ),
+    );
+    await tester.pumpWidget(
+      _app(ReaderScreen(library: _library, categoryId: 1)),
+    );
+    await tester.pumpAndSettle();
+    for (var i = 0; i < info.entries[last].count; i++) {
+      await tester.tap(find.byType(CounterButton));
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
+    expect(find.byType(DoneScreen), findsOneWidget);
+    expect(find.text('نفكّرك بأذكار المساء؟'), findsOneWidget);
+    expect(Store.instance.progress(1).done, isTrue);
+    await _shot(tester, 'done_reminder');
+  });
+
+  testWidgets('screens: home', (tester) async {
+    await _prefs();
+    await _phone(tester);
+    await tester.pumpWidget(_app(HomeScreen(library: _library)));
+    await _shot(tester, 'home');
+    await tester.drag(find.byType(ListView), const Offset(0, -2000));
+    await _shot(tester, 'home_bottom');
+  });
+
+  testWidgets('screens: home resumed with update, dark', (tester) async {
+    await _prefs();
+    await _phone(tester);
+    await Store.instance.saveProgress(
+      1,
+      Progress(index: 11, counts: {_library[1]!.entries.first.id: 1}),
+    );
+    Updater.instance.debugSet(
+      UpdatePhase.available,
+      const Release(3001, '2.0.1', '', '', 'خط أوضح وإصلاحات صغيرة', 9000000),
+    );
+    await tester.pumpWidget(
+      _app(HomeScreen(library: _library), mode: ThemeMode.dark),
+    );
+    await _shot(tester, 'home_dark_update');
+    Updater.instance.debugSet(UpdatePhase.failed);
+    await _shot(tester, 'home_dark_failed');
+    Updater.instance.debugSet(UpdatePhase.none);
+  });
+
+  for (final (name, category, at, mode, step) in [
+    ('reader_first', 1, 0, ThemeMode.light, 2),
+    ('reader_ikhlas', 1, 1, ThemeMode.light, 2),
+    ('reader_dark_big', 1, 6, ThemeMode.dark, 4),
+    ('reader_long', 17, 0, ThemeMode.light, 2),
+  ]) {
+    testWidgets('screens: $name', (tester) async {
+      await _prefs({'fontStep': step});
+      await _phone(tester);
+      await tester.pumpWidget(
+        _app(
+          ReaderScreen(library: _library, categoryId: category, startAt: at),
+          mode: mode,
+        ),
+      );
+      await _shot(tester, name);
+    });
+  }
+
+  testWidgets('screens: fadl sheet', (tester) async {
+    await _prefs();
+    await _phone(tester);
+    await tester.pumpWidget(
+      _app(ReaderScreen(library: _library, categoryId: 1, startAt: 0)),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('فضله ومصدره'));
+    await _shot(tester, 'fadl');
+  });
+
+  testWidgets('screens: article and about', (tester) async {
+    await _prefs();
+    await _phone(tester);
+    await tester.pumpWidget(_app(ArticleScreen(info: _library[19]!)));
+    await _shot(tester, 'article');
+    showAbout_(tester.element(find.byType(ArticleScreen)));
+    await _shot(tester, 'about');
+  });
+
+  for (var page = 0; page < 4; page++) {
+    testWidgets('screens: onboarding $page', (tester) async {
+      await _prefs();
+      await _phone(tester);
+      await tester.pumpWidget(
+        _app(OnboardingScreen(onDone: () {}, initialPage: page)),
+      );
+      await _shot(tester, 'onboarding_$page');
+    });
+  }
+}

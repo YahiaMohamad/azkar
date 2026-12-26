@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="app_name">طمأنينة</string>
+  <string name="morning">أذكار الصباح</string>
+  <string name="evening">أذكار المساء</string>
+  <string name="sleep">قبل النوم</string>
+  <string name="widget_about">أذكار الوقت اللي انت فيه</string>
+  <string name="channel_reminder">التذكير بالأذكار</string>
+</resources>

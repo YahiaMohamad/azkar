@@ -13,3 +13,6 @@ android/app/.cxx/
 key.properties
 *.jks
 *.keystore
+
+# Screenshots made locally with SHOTS=1
+test/shots/

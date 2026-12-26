@@ -1,64 +1,45 @@
-# أذكار
+# طمأنينة
 
-تطبيق أندرويد صغير: الأذكار والأدعية (27 باب، 320 ذكر) كلها جوه التطبيق وبتشتغل
-من غير إنترنت. كل ذكر عليه عدّاد تكرار (زرار «سبّح») وتحته «الفضل والتخريج».
+تطبيق أندرويد للأذكار والأدعية (27 باب، 320 ذكر)، كلها جوه التطبيق وشغالة من غير نت.
 
-شاشة واحدة بس: قائمة الأبواب، ومنها صفحة كل باب. عربي ومن اليمين للشمال دايمًا،
-والوضع الفاتح/الداكن ماشي على إعداد الموبايل. مفيش أي أذونات، ولا إنترنت، ولا إعدادات.
+**نزّل آخر إصدار:** [tumaanina.apk](https://github.com/YahiaMohamad/azkar/releases/latest/download/tumaanina.apk)، وبعد كده بيتحدّث من جوه التطبيق.
 
-> مواقيت الصلاة والأذان بقوا تطبيق تاني منفصل.
+## اللي فيه
 
-## بيانات الأذكار (لازم قبل أول بناء)
+- ذكر واحد على الشاشة، تعدّه بالضغط، وبينقلك للي بعده لوحده.
+- بيفتكر وصلت لفين لحد آخر اليوم (اليوم بيبدأ 3 الفجر).
+- الرئيسية حسب الوقت: صباح، ومساء، ونوم.
+- بحث، ونسخ ومشاركة، و5 أحجام خط، ووضع ليلي.
+- تذكير اختياري، وويدجت، واختصارات على الأيقونة.
+- النت للتحديث بس.
 
-النصوص لازم تكون هي نفسها حرفيًا من مجموعة IslamBook، بالتشكيل وبعلامات الوقف،
-ومينفعش تتكتب من الذاكرة ولا تتعاد صياغتها. مكانها `assets/azkar/`:
-`index.json` و27 ملف هم `azkar_1.json` لحد `azkar_28.json` (مفيش `azkar_8`).
+> الأذان ومواقيت الصلاة في تطبيق «ميقات».
 
-أسهل طريقة: لو التطبيق القديم لسه على موبايلك، طلّع ملف الـ APK بتاعه (بأي
-APK extractor) وشغّل:
+## بيانات الأذكار
 
-```bash
-python3 tools/import_from_apk.py old-azkar.apk
-```
+`assets/azkar/` منقولة بالبايت من مجموعة IslamBook ومبتتعدّلش. `tools/validate_azkar.py`
+بيوقف البناء لو اتغيّرت، و`tools/import_from_apk.py` بيطلّعها من APK قديم.
 
-الأمر ده بينسخ الملفات زي ما هي بالظبط ويتأكد منها. وتقدر تتأكد في أي وقت بـ:
+أي تنضيف (فصل البسملة، وشيل بقايا الويب والإنجليزي من «فضله ومصدره»، والأرقام العربية)
+بيحصل وقت العرض بس، في `lib/services/display.dart`.
 
-```bash
-python3 tools/validate_azkar.py
-```
+## النشر
 
-لازم يطلع: 27 باب، 320 ذكر، 3101 تكرار، بنفس الترتيب والأرقام المكتوبة في المواصفات.
-الـ GitHub Action بيقف ومبيبنيش لو البيانات ناقصة أو مختلفة.
+كل push بيختبر ويبني APK واحد موقّع. **النشر للناس** بيحصل بس لو رسالة الـ commit
+بدأت بـ `release:`، والكلام اللي بيظهر في التحديث من `release-notes.txt`.
+الإصدار بيبقى `build-N` ومعاه `latest.json` اللي التطبيق بيقراه.
 
-## البناء
+`versionCode` = 3000 + رقم التشغيل، فزوّد `version` في `pubspec.yaml` للاسم بس.
 
-كل push بيبني الـ APK على GitHub Actions (Flutter 3.50.1، JDK 17)، وآخر نسخة
-بتتنزل على طول من:
-
-**https://github.com/YahiaMohamad/azkar/releases/download/latest/azkar.apk**
-
-الـ workflow كمان:
-- بيحمّل خطوط Cairo وAmiri مرة واحدة لو مش موجودة في الريبو (التطبيق نفسه عمره ما بيحمّل خط).
-- بيكمّل ملفات أندرويد القياسية (أيقونة التطبيق، Gradle wrapper) بـ `flutter create`.
-- بيعمل الـ golden tests (أول مرة بيولّد الصور).
-
-### التوقيع (عشان التحديث يركب فوق النسخة القديمة)
-
-لازم نفس المفتاح كل مرة: alias اسمه `azkar`،
-والـ subject `CN=Azkar App, OU=Personal, O=Yahia Mohamad, L=Cairo, ST=Cairo, C=EG`.
-حط في **Settings → Secrets → Actions** اتنين secrets:
-
-- `KEYSTORE_BASE64`: ناتج `base64 -w0 azkar.jks`
-- `KEYSTORE_PASSWORD`: الباسورد (نفسه للـ store وللـ key)
-
-من غيرهم الـ APK بيتوقّع بمفتاح debug ومش هيركب فوق النسخة المتسطّبة.
+أسرار الريبو المطلوبة: `KEYSTORE_BASE64` و`KEYSTORE_PASSWORD` (alias اسمه `azkar`).
+البناء على main بيقف لو مش موجودين، أو لو التوقيع طلع بمفتاح تاني.
 
 ## محليًا
 
 ```bash
-bash tools/fetch_fonts.sh
 flutter create --platforms android --project-name salah_path --org com.salahpath.app .
 rm -f test/widget_test.dart
-flutter pub get && flutter analyze && flutter test
-flutter build apk --release --split-per-abi
+flutter analyze --no-fatal-infos && flutter test
+SHOTS=1 flutter test --update-goldens   # صور الشاشات في test/shots
+flutter build apk --release
 ```

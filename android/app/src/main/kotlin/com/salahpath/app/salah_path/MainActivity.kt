@@ -1,5 +1,224 @@
 package com.salahpath.app.salah_path
 
+import android.Manifest
+import android.app.NotificationManager
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import android.view.WindowManager
+import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodCall
+import io.flutter.plugin.common.MethodChannel
+import java.io.File
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.MessageDigest
 
-class MainActivity : FlutterActivity()
+class MainActivity : FlutterActivity() {
+    private var channel: MethodChannel? = null
+    private var launchCategory: Int? = null
+    private var permissionResult: MethodChannel.Result? = null
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        launchCategory = category(intent)
+        channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "tumaanina/native")
+        channel?.setMethodCallHandler(::handle)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        category(intent)?.let { channel?.invokeMethod("openCategory", it) }
+    }
+
+    /** Shortcuts pass the extra as text, the widget and reminders as a number. */
+    @Suppress("DEPRECATION")
+    private fun category(intent: Intent?): Int? {
+        // Coming back from "recents" must not reopen the old shortcut.
+        if (intent == null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return null
+        return intent.extras?.get("category")?.toString()?.toIntOrNull()
+    }
+
+    private fun handle(call: MethodCall, result: MethodChannel.Result) {
+        when (call.method) {
+            "takeLaunchCategory" -> result.success(launchCategory.also { launchCategory = null })
+            "keepScreenOn" -> {
+                val flag = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+                if (call.arguments == true) window.addFlags(flag) else window.clearFlags(flag)
+                result.success(null)
+            }
+            "share" -> {
+                val send = Intent(Intent.ACTION_SEND).setType("text/plain")
+                    .putExtra(Intent.EXTRA_TEXT, call.arguments as String)
+                start(Intent.createChooser(send, null))
+                result.success(null)
+            }
+            "openUrl" -> {
+                view(call.arguments as String)
+                result.success(null)
+            }
+            "openApp" -> {
+                val launch = packageManager.getLaunchIntentForPackage(call.argument<String>("package")!!)
+                if (launch != null) start(launch) else view(call.argument<String>("url")!!)
+                result.success(null)
+            }
+            "requestNotifications" -> requestNotifications(result)
+            "setReminder" -> {
+                Reminders.save(
+                    this, call.argument("slot")!!, call.argument("on")!!, call.argument("minute")!!,
+                    call.argument("title")!!, call.argument("body")!!, call.argument("category")!!,
+                )
+                result.success(true)
+            }
+            "updateWidget" -> {
+                updateWidget(call.arguments as Map<*, *>)
+                result.success(null)
+            }
+            "versionCode" -> {
+                val info = packageManager.getPackageInfo(packageName, 0)
+                @Suppress("DEPRECATION")
+                val code = if (Build.VERSION.SDK_INT >= 28) info.longVersionCode.toInt() else info.versionCode
+                result.success(code)
+            }
+            "canInstall" -> result.success(Build.VERSION.SDK_INT < 26 || packageManager.canRequestPackageInstalls())
+            "openInstallSettings" -> {
+                if (Build.VERSION.SDK_INT >= 26) {
+                    start(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+                }
+                result.success(null)
+            }
+            "download" -> download(
+                call.argument("url")!!, call.argument("sha256")!!, call.argument<Number>("size")!!.toLong(), result,
+            )
+            "install" -> {
+                val apk = File(call.arguments as String)
+                val uri = FileProvider.getUriForFile(this, "$packageName.files", apk)
+                start(
+                    Intent(Intent.ACTION_VIEW)
+                        .setDataAndType(uri, "application/vnd.android.package-archive")
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
+                )
+                result.success(true)
+            }
+            else -> result.notImplemented()
+        }
+    }
+
+    private fun start(intent: Intent) {
+        try {
+            startActivity(intent)
+        } catch (_: Exception) {
+            // No app can handle it; there is nothing useful to do.
+        }
+    }
+
+    private fun view(url: String) = start(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+
+    private fun notificationsEnabled() =
+        getSystemService(NotificationManager::class.java).areNotificationsEnabled()
+
+    private fun requestNotifications(result: MethodChannel.Result) {
+        if (Build.VERSION.SDK_INT < 33 ||
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        ) {
+            result.success(notificationsEnabled())
+            return
+        }
+        permissionResult?.success(false)
+        permissionResult = result
+        requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 7)
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != 7) return
+        permissionResult?.success(grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED)
+        permissionResult = null
+    }
+
+    private fun updateWidget(data: Map<*, *>) {
+        val edit = State.prefs(this).edit()
+        data.forEach { (key, value) ->
+            when (value) {
+                is Int -> edit.putInt(key as String, value)
+                is String -> edit.putString(key as String, value)
+            }
+        }
+        edit.apply()
+        listOf(1, 2).filter { State.finished(this, it) }.forEach { Reminders.cancelShown(this, it) }
+        NowWidget.refresh(this)
+    }
+
+    /** Downloads the release, checks its hash, and keeps only that file. */
+    private fun download(url: String, sha256: String, size: Long, result: MethodChannel.Result) {
+        val dir = File(cacheDir, "updates").apply {
+            mkdirs()
+            listFiles()?.forEach { it.delete() }
+        }
+        if (size > 0 && dir.usableSpace < size * 2) {
+            result.error("space", null, null)
+            return
+        }
+        val out = File(dir, "tumaanina.apk")
+        Thread {
+            var failure: String? = null
+            try {
+                val digest = MessageDigest.getInstance("SHA-256")
+                val connection = URL(url).openConnection() as HttpURLConnection
+                connection.connectTimeout = 15_000
+                connection.readTimeout = 30_000
+                try {
+                    if (connection.responseCode !in 200..299) throw IOException("HTTP")
+                    val total = connection.contentLength.toLong().takeIf { it > 0 } ?: size
+                    connection.inputStream.use { input ->
+                        out.outputStream().use { output ->
+                            val buffer = ByteArray(64 * 1024)
+                            var done = 0L
+                            var shown = 0.0
+                            while (true) {
+                                val n = input.read(buffer)
+                                if (n < 0) break
+                                output.write(buffer, 0, n)
+                                digest.update(buffer, 0, n)
+                                done += n
+                                val progress = if (total > 0) (done.toDouble() / total).coerceAtMost(1.0) else 0.0
+                                if (progress - shown >= 0.01) {
+                                    shown = progress
+                                    runOnUiThread { channel?.invokeMethod("downloadProgress", progress) }
+                                }
+                            }
+                        }
+                    }
+                } finally {
+                    connection.disconnect()
+                }
+                val got = digest.digest().joinToString("") { "%02x".format(it) }
+                if (!got.equals(sha256, ignoreCase = true)) failure = "hash"
+            } catch (_: Exception) {
+                failure = "network"
+            }
+            runOnUiThread {
+                if (failure == null) {
+                    result.success(out.path)
+                } else {
+                    out.delete()
+                    result.error(failure!!, null, null)
+                }
+            }
+        }.start()
+    }
+
+    companion object {
+        fun open(context: Context, category: Int): Intent =
+            Intent(context, MainActivity::class.java)
+                .setAction("tumaanina.OPEN.$category")
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                .putExtra("category", category)
+    }
+}
