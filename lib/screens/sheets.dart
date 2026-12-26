@@ -6,7 +6,6 @@ import '../services/library.dart';
 import '../services/platform.dart';
 import '../services/store.dart';
 import '../theme/app_theme.dart';
-import '../widgets/brand.dart';
 
 Future<T?> showAppSheet<T>(BuildContext context, Widget child) =>
     showModalBottomSheet<T>(

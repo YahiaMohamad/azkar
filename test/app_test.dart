@@ -12,7 +12,6 @@ import 'package:salah_path/screens/publisher_screen.dart';
 import 'package:salah_path/screens/home_screen.dart';
 import 'package:salah_path/screens/onboarding_screen.dart';
 import 'package:salah_path/screens/reader_screen.dart';
-import 'package:salah_path/screens/sheets.dart';
 import 'package:salah_path/services/display.dart';
 import 'package:salah_path/services/library.dart';
 import 'package:salah_path/services/platform.dart';
