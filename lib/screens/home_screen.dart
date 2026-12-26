@@ -10,6 +10,7 @@ import '../theme/app_theme.dart';
 import '../widgets/brand.dart';
 import '../widgets/catalog_image.dart';
 import '../services/insider.dart';
+import 'feedback_screen.dart';
 import 'publisher_screen.dart';
 import 'reader_screen.dart';
 import 'search_screen.dart';
@@ -45,6 +46,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     updater.addListener(_refresh);
     Store.progressRevision.addListener(_refresh);
     updater.check();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _announce());
     syncWidget(widget.library);
     CatalogRepo.local().then((c) {
       if (mounted) setState(() => _catalog = c);
@@ -59,9 +61,59 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     super.dispose();
   }
 
+  /// The version already offered in a sheet, so it opens once per run.
+  static int _offered = 0;
+
   void _refresh() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    setState(() {});
+    _announce();
   }
+
+  /// Says out loud that there is an update, or that one has just landed.
+  void _announce() {
+    if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? false)) return;
+    final installed = updater.justInstalled;
+    if (installed != null) {
+      updater.justInstalled = null;
+      showUpdated(context, installed);
+      return;
+    }
+    final r = updater.release;
+    if (updater.phase == UpdatePhase.available &&
+        r != null &&
+        r.versionCode != _offered) {
+      _offered = r.versionCode;
+      showUpdateOffer(context, updater);
+    }
+  }
+
+  Future<void> _checkNow() async {
+    final result = await updater.check(force: true);
+    if (!mounted) return;
+    if (result == CheckResult.available) {
+      if (updater.phase == UpdatePhase.available) {
+        _offered = updater.release!.versionCode;
+        await showUpdateOffer(context, updater);
+      }
+      return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          result == CheckResult.upToDate
+              ? 'انت على آخر نسخة.'
+              : 'معرفناش نشوف. اتأكد إن النت شغال.',
+        ),
+      ),
+    );
+  }
+
+  void _openFeedback() => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => TrackScreen('feedback', child: const FeedbackScreen()),
+    ),
+  );
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
@@ -106,11 +158,19 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           ),
           PopupMenuButton<String>(
             tooltip: 'المزيد',
-            onSelected: (v) => v == 'reminder'
-                ? showReminderSettings(context, widget.library)
-                : _openPublisher(),
+            onSelected: (v) => switch (v) {
+              'reminder' => showReminderSettings(context, widget.library),
+              'feedback' => _openFeedback(),
+              'update' => _checkNow(),
+              _ => _openPublisher(),
+            },
             itemBuilder: (_) => const [
               PopupMenuItem(value: 'reminder', child: Text('التذكير')),
+              PopupMenuItem(
+                value: 'feedback',
+                child: Text('ابعت رأيك أو مشكلة'),
+              ),
+              PopupMenuItem(value: 'update', child: Text('شوف لو فيه تحديث')),
               PopupMenuItem(value: 'about', child: Text('عن الناشر')),
             ],
           ),
@@ -152,6 +212,24 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               ),
             ),
           ],
+          const SizedBox(height: 16),
+          SoftCard(
+            onTap: _openFeedback,
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              children: [
+                Icon(Icons.chat_bubble_outline_rounded, color: c.primary),
+                const SizedBox(width: 12),
+                const Expanded(
+                  child: Text(
+                    'ابعت رأيك أو مشكلة',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                  ),
+                ),
+                Icon(Icons.chevron_right_rounded, size: 20, color: c.muted),
+              ],
+            ),
+          ),
           if (_catalog case final catalog?) ...[
             _heading('تطبيقاتنا التانية'),
             SoftCard(
@@ -466,7 +544,7 @@ class UpdateBanner extends StatelessWidget {
             'فيه نسخة جديدة',
             '${r.notes.isEmpty ? 'تحسينات وإصلاحات' : r.notes.split('\n').first} · $mb م.ب',
             action: 'حدّث',
-            onAction: () => _start(context),
+            onAction: () => startUpdate(context, updater),
           ),
         );
       case UpdatePhase.downloading:
@@ -504,35 +582,88 @@ class UpdateBanner extends StatelessWidget {
         return const SizedBox.shrink();
     }
   }
-
-  /// Android asks once for permission to install; say why before it does.
-  Future<void> _start(BuildContext context) async {
-    if (!await Native.canInstall()) {
-      if (!context.mounted) return;
-      await showAppSheet(
-        context,
-        Builder(
-          builder: (sheet) => Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              sheetTitle('خطوة لأول مرة بس'),
-              const Text(
-                'أندرويد هيطلب إذن عشان «طمأنينة» تثبّت التحديث. فعّل «السماح من المصدر ده» وارجع.',
-                style: TextStyle(fontSize: 16, height: 1.8),
-              ),
-              const SizedBox(height: 18),
-              FilledButton(
-                onPressed: () {
-                  Navigator.pop(sheet);
-                  Native.openInstallSettings();
-                },
-                child: const Text('تمام'),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-    await updater.download();
-  }
 }
+
+/// Android asks once for permission to install; say why before it does.
+Future<void> startUpdate(BuildContext context, Updater updater) async {
+  if (!await Native.canInstall()) {
+    if (!context.mounted) return;
+    await showAppSheet(
+      context,
+      Builder(
+        builder: (sheet) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            sheetTitle('خطوة لأول مرة بس'),
+            const Text(
+              'أندرويد هيطلب إذن عشان «طمأنينة» تثبّت التحديث. فعّل «السماح من المصدر ده» وارجع.',
+              style: TextStyle(fontSize: 16, height: 1.8),
+            ),
+            const SizedBox(height: 18),
+            FilledButton(
+              onPressed: () {
+                Navigator.pop(sheet);
+                Native.openInstallSettings();
+              },
+              child: const Text('تمام'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+  await updater.download();
+}
+
+/// Opens by itself when a new version is found.
+Future<void> showUpdateOffer(BuildContext context, Updater updater) async {
+  final r = updater.release!;
+  final mb = ar((r.size / (1024 * 1024)).ceil());
+  final start = await showAppSheet<bool>(
+    context,
+    Builder(
+      builder: (sheet) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          sheetTitle('فيه نسخة جديدة ${ar(r.versionName)}'),
+          Text(
+            r.notes.isEmpty ? 'تحسينات وإصلاحات' : r.notes,
+            style: const TextStyle(fontSize: 16, height: 1.8),
+          ),
+          const SizedBox(height: 18),
+          FilledButton(
+            onPressed: () => Navigator.pop(sheet, true),
+            child: Text('حدّث دلوقتي · $mb م.ب'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(sheet, false),
+            child: const Text('بعدين'),
+          ),
+        ],
+      ),
+    ),
+  );
+  if (start == true && context.mounted) await startUpdate(context, updater);
+}
+
+/// The first open after an update.
+Future<void> showUpdated(BuildContext context, Release r) => showAppSheet<void>(
+  context,
+  Builder(
+    builder: (sheet) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        sheetTitle('التطبيق اتحدّث ✓'),
+        Text(
+          r.notes.isEmpty ? 'بقى معاك آخر نسخة.' : r.notes,
+          style: const TextStyle(fontSize: 16, height: 1.8),
+        ),
+        const SizedBox(height: 18),
+        FilledButton(
+          onPressed: () => Navigator.pop(sheet),
+          child: const Text('تمام'),
+        ),
+      ],
+    ),
+  ),
+);

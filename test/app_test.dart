@@ -283,6 +283,24 @@ void main() {
     await _shot(tester, 'home_bottom');
   });
 
+  testWidgets('a new version opens a sheet by itself', (tester) async {
+    await _prefs();
+    await _phone(tester);
+    await tester.pumpWidget(_app(HomeScreen(library: _library)));
+    await tester.pumpAndSettle();
+    Updater.instance.debugSet(
+      UpdatePhase.available,
+      const Release(3050, '2.1.0', '', '', 'خط أوضح', 20000000),
+    );
+    await _shot(tester, 'update_offer');
+    expect(find.text('حدّث دلوقتي · ٢٠ م.ب'), findsOneWidget);
+    await tester.tap(find.text('بعدين'));
+    await tester.pumpAndSettle();
+    // The banner stays.
+    expect(find.text('فيه نسخة جديدة'), findsOneWidget);
+    Updater.instance.debugSet(UpdatePhase.none);
+  });
+
   testWidgets('screens: home resumed with update, dark', (tester) async {
     await _prefs();
     await _phone(tester);

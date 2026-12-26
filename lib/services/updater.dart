@@ -48,6 +48,8 @@ class Release {
   }
 }
 
+enum CheckResult { available, upToDate, offline }
+
 enum UpdatePhase { none, available, downloading, ready, failed, noSpace }
 
 class Updater extends ChangeNotifier {
@@ -59,28 +61,52 @@ class Updater extends ChangeNotifier {
   double progress = 0;
   String? _file;
 
-  /// At most one network check a day. Silent when offline.
-  Future<void> check() async {
+  /// Set once after an update has been installed, for the home screen to say so.
+  Release? justInstalled;
+
+  /// Asks GitHub at most once an hour, unless [force]d by the person.
+  /// Silent when offline.
+  Future<CheckResult> check({bool force = false}) async {
     final store = Store.instance;
     final now = clock().millisecondsSinceEpoch;
     final current = await Native.versionCode();
-    if (current == 0) return;
+    if (current == 0) return CheckResult.offline;
     var raw = store.knownRelease;
-    if (now - store.lastUpdateCheck >
-        const Duration(hours: 24).inMilliseconds) {
+    _noteInstalled(current, raw == null ? null : Release.parse(raw));
+    var reached = true;
+    if (force ||
+        now - store.lastUpdateCheck > const Duration(hours: 1).inMilliseconds) {
       final fetched = await _fetch('$releasesPage/download/latest.json');
+      reached = fetched != null;
       if (fetched != null) {
         store.lastUpdateCheck = now;
         store.knownRelease = raw = fetched;
       }
     }
     final r = raw == null ? null : Release.parse(raw);
-    if (r == null || r.versionCode <= current) return;
-    if (now < store.updateHiddenUntil) return;
-    if (phase != UpdatePhase.none) return;
+    if (r == null || r.versionCode <= current) {
+      return reached ? CheckResult.upToDate : CheckResult.offline;
+    }
+    if (!force && now < store.updateHiddenUntil) return CheckResult.available;
+    if (phase != UpdatePhase.none) return CheckResult.available;
     release = r;
     Insider.instance.count('update_shown');
     _set(UpdatePhase.available);
+    return CheckResult.available;
+  }
+
+  /// [known] was saved before this run, so a match means it was just installed.
+  void _noteInstalled(int current, Release? known) {
+    final store = Store.instance;
+    final ran = store.ranVersion;
+    if (ran == current) return;
+    store.ranVersion = current;
+    final updated = ran != 0 ? current > ran : known?.versionCode == current;
+    if (!updated) return;
+    justInstalled = known?.versionCode == current
+        ? known
+        : Release(current, '', '', '', '', 0);
+    notifyListeners();
   }
 
   Future<String?> _fetch(String url) async {

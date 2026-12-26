@@ -114,6 +114,11 @@ class Store {
   String? get knownRelease => _p.getString('knownRelease');
   set knownRelease(String? v) =>
       v == null ? _p.remove('knownRelease') : _p.setString('knownRelease', v);
+
+  /// The version that ran last time, to say when an update has landed.
+  int get ranVersion => _p.getInt('ranVersion') ?? 0;
+  set ranVersion(int v) => _p.setInt('ranVersion', v);
+
   int get updateHiddenUntil => _p.getInt('updateHidden') ?? 0;
   set updateHiddenUntil(int v) => _p.setInt('updateHidden', v);
 }
