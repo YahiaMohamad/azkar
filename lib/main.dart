@@ -5,6 +5,8 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'screens/home_screen.dart';
 import 'screens/onboarding_screen.dart';
 import 'screens/reader_screen.dart';
+import 'screens/signin_screen.dart';
+import 'services/account.dart';
 import 'services/library.dart';
 import 'services/platform.dart';
 import 'services/store.dart';
@@ -41,6 +43,7 @@ class _TumaaninaAppState extends State<TumaaninaApp> {
 
   Future<void> _load() async {
     try {
+      await Account.instance.load();
       final library = await loadLibrary();
       setState(() => _library = library);
       // Opened from a shortcut, the widget or a reminder.
@@ -61,6 +64,18 @@ class _TumaaninaAppState extends State<TumaaninaApp> {
     _navigator.currentState
       ?..popUntil((r) => r.isFirst)
       ..push(categoryRoute(library, id));
+  }
+
+  /// Introduction, then the optional sign-in, then home. Each shows once.
+  Widget _first(Map<int, CategoryInfo> library) {
+    final store = Store.instance;
+    void next() => setState(() {});
+    if (!store.onboarded) return OnboardingScreen(onDone: next);
+    final account = Account.instance;
+    if (account.ready && !account.signedIn && !store.signInAsked) {
+      return SignInScreen(onDone: next);
+    }
+    return HomeScreen(library: library);
   }
 
   @override
@@ -93,9 +108,7 @@ class _TumaaninaAppState extends State<TumaaninaApp> {
             )
           : library == null
           ? const Scaffold()
-          : Store.instance.onboarded
-          ? HomeScreen(library: library)
-          : OnboardingScreen(onDone: () => setState(() {})),
+          : _first(library),
     );
   }
 }

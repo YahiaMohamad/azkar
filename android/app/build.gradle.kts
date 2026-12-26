@@ -11,6 +11,12 @@ val keystoreProperties = Properties().apply {
     if (f.exists()) f.inputStream().use { load(it) }
 }
 
+// Firebase settings are not secrets. Without the file, sign-in stays hidden.
+val firebase = Properties().apply {
+    val f = rootProject.file("firebase.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+
 kotlin {
     compilerOptions {
         jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_11)
@@ -33,7 +39,17 @@ android {
         targetSdk = flutter.targetSdkVersion // 36
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        for ((field, key) in listOf(
+            "FIREBASE_API_KEY" to "apiKey",
+            "FIREBASE_APP_ID" to "appId",
+            "FIREBASE_PROJECT_ID" to "projectId",
+            "FIREBASE_WEB_CLIENT_ID" to "webClientId",
+        )) {
+            buildConfigField("String", field, "\"${firebase.getProperty(key, "")}\"")
+        }
     }
+
+    buildFeatures { buildConfig = true }
 
     signingConfigs {
         if (keystoreProperties["storeFile"] != null) {
@@ -64,4 +80,9 @@ flutter {
 
 dependencies {
     implementation("androidx.core:core:1.16.0")
+    implementation(platform("com.google.firebase:firebase-bom:33.5.1"))
+    implementation("com.google.firebase:firebase-auth")
+    implementation("androidx.credentials:credentials:1.3.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
 }

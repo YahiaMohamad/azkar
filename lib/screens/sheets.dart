@@ -317,23 +317,3 @@ Future<void> showReminderSettings(
     },
   ),
 );
-
-Future<void> showAbout_(BuildContext context) => showAppSheet(
-  context,
-  Column(
-    children: [
-      const NoonMark(size: 72),
-      const SizedBox(height: 6),
-      const Wordmark(size: 26),
-      const SizedBox(height: 10),
-      const NameVerse(),
-      const SizedBox(height: 16),
-      Text(
-        'الأذكار والأدعية كلها شغالة من غير نت، ومن غير إعلانات.',
-        textAlign: TextAlign.center,
-        style: TextStyle(fontSize: 15, color: context.colors.muted),
-      ),
-      const SizedBox(height: 8),
-    ],
-  ),
-);

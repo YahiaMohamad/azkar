@@ -22,6 +22,23 @@ class Native {
   static Future<void> openApp(String package, String url) =>
       _call('openApp', {'package': package, 'url': url});
 
+  static Future<bool> installed(String package) async =>
+      await _call<bool>('installed', package) ?? false;
+
+  static Future<Map<dynamic, dynamic>?> account() =>
+      _call<Map<dynamic, dynamic>>('account');
+
+  /// Null on success, else `cancelled`, `noAccount` or `failed`.
+  static Future<String?> signIn() async {
+    try {
+      return await channel.invokeMethod<String>('signIn');
+    } catch (_) {
+      return 'failed';
+    }
+  }
+
+  static Future<void> signOut() => _call('signOut');
+
   static Future<bool> requestNotifications() async =>
       await _call<bool>('requestNotifications') ?? false;
 

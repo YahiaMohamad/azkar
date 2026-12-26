@@ -43,3 +43,10 @@ flutter analyze --no-fatal-infos && flutter test
 SHOTS=1 flutter test --update-goldens   # صور الشاشات في test/shots
 flutter build apk --release
 ```
+
+## تطبيقاتنا التانية والدخول بجوجل
+
+- الكتالوج بيتقري من `tathbeet/catalog/`، ومنه نسخة احتياطية في `assets/catalog/`.
+- صور طمأنينة للكتالوج في `catalog-shots/`.
+- الدخول بجوجل مستخبي لحد ما يتحط ملف `android/firebase.properties` (مش أسرار) وفيه:
+  `apiKey`، `appId`، `projectId`، `webClientId`. ولازم بصمة SHA-1 لمفتاح التوقيع تتسجل في Firebase.

@@ -5,6 +5,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:salah_path/screens/done_screen.dart';
+import 'package:salah_path/services/catalog.dart';
+import 'package:salah_path/services/account.dart';
+import 'package:salah_path/screens/signin_screen.dart';
+import 'package:salah_path/screens/publisher_screen.dart';
 import 'package:salah_path/screens/home_screen.dart';
 import 'package:salah_path/screens/onboarding_screen.dart';
 import 'package:salah_path/screens/reader_screen.dart';
@@ -52,6 +56,12 @@ Future<void> _phone(WidgetTester tester) async {
 
 Future<void> _shot(WidgetTester tester, String name) async {
   await tester.pumpAndSettle();
+  await tester.runAsync(() async {
+    for (final e in find.byType(Image).evaluate()) {
+      await precacheImage((e.widget as Image).image, e);
+    }
+  });
+  await tester.pumpAndSettle();
   if (_shots) {
     await expectLater(
       find.byType(MaterialApp),
@@ -61,7 +71,11 @@ Future<void> _shot(WidgetTester tester, String name) async {
 }
 
 Future<void> _prefs([Map<String, Object> values = const {}]) async {
-  SharedPreferences.setMockInitialValues(values);
+  SharedPreferences.setMockInitialValues({
+    // A saved catalogue, so tests don't wait on the asset bundle.
+    'catalog': File('assets/catalog/apps.json').readAsStringSync(),
+    ...values,
+  });
   await Store.load();
 }
 
@@ -317,13 +331,11 @@ void main() {
     await _shot(tester, 'fadl');
   });
 
-  testWidgets('screens: article and about', (tester) async {
+  testWidgets('screens: article', (tester) async {
     await _prefs();
     await _phone(tester);
     await tester.pumpWidget(_app(ArticleScreen(info: _library[19]!)));
     await _shot(tester, 'article');
-    showAbout_(tester.element(find.byType(ArticleScreen)));
-    await _shot(tester, 'about');
   });
 
   for (var page = 0; page < 4; page++) {
@@ -336,4 +348,52 @@ void main() {
       await _shot(tester, 'onboarding_$page');
     });
   }
+
+  test('catalogue leaves us out and only trusts our own links', () {
+    final raw = File('assets/catalog/apps.json').readAsStringSync();
+    final catalog = Catalog.parse(raw)!;
+    expect(catalog.apps.map((a) => a.id), [
+      'com.tathbeet.app',
+      'com.salahpath.app.adhan',
+      'com.mashhood.app',
+    ]);
+    final bad = Catalog.parse(
+      '{"publisher":{},"apps":[{"id":"x","name":"x","icon":"../a.png",'
+      '"apk":"https://example.com/x.apk"}]}',
+    )!;
+    expect(bad.apps, isEmpty);
+    expect(Catalog.safePath('shots/../x.jpg'), isFalse);
+    expect(Catalog.parse('not json'), isNull);
+    for (final app in catalog.apps) {
+      for (final p in [app.icon, ...app.screenshots]) {
+        expect(File('assets/catalog/$p').existsSync(), isTrue, reason: p);
+      }
+    }
+  });
+
+  testWidgets('screens: publisher', (tester) async {
+    await _prefs();
+    await _phone(tester);
+    await tester.pumpWidget(_app(const PublisherScreen()));
+    await tester.pumpAndSettle();
+    expect(find.text('تثبيت الحفظ'), findsOneWidget);
+    // Sign-in stays hidden until Firebase is set up.
+    expect(find.text('ادخل بجوجل'), findsNothing);
+    await _shot(tester, 'publisher');
+    await tester.drag(find.byType(ListView).first, const Offset(0, -600));
+    await _shot(tester, 'publisher_more');
+  });
+
+  testWidgets('sign-in can be skipped, once', (tester) async {
+    await _prefs();
+    await _phone(tester);
+    Account.instance.debugSet(ready: true);
+    var done = false;
+    await tester.pumpWidget(_app(SignInScreen(onDone: () => done = true)));
+    await _shot(tester, 'signin');
+    await tester.tap(find.text('تخطّي'));
+    expect(done, isTrue);
+    expect(Store.instance.signInAsked, isTrue);
+    Account.instance.debugSet(ready: false);
+  });
 }

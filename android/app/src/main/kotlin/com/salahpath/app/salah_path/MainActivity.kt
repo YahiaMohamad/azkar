@@ -24,6 +24,7 @@ class MainActivity : FlutterActivity() {
     private var channel: MethodChannel? = null
     private var launchCategory: Int? = null
     private var permissionResult: MethodChannel.Result? = null
+    private val account by lazy { Account(this) }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -68,6 +69,15 @@ class MainActivity : FlutterActivity() {
             "openApp" -> {
                 val launch = packageManager.getLaunchIntentForPackage(call.argument<String>("package")!!)
                 if (launch != null) start(launch) else view(call.argument<String>("url")!!)
+                result.success(null)
+            }
+            "installed" -> result.success(
+                packageManager.getLaunchIntentForPackage(call.arguments as String) != null,
+            )
+            "account" -> result.success(account.state())
+            "signIn" -> account.signIn { result.success(it) }
+            "signOut" -> {
+                account.signOut()
                 result.success(null)
             }
             "requestNotifications" -> requestNotifications(result)

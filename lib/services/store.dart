@@ -88,6 +88,14 @@ class Store {
   bool get onboarded => _p.getBool('onboarded') ?? false;
   set onboarded(bool v) => _p.setBool('onboarded', v);
 
+  bool get signInAsked => _p.getBool('signInAsked') ?? false;
+  set signInAsked(bool v) => _p.setBool('signInAsked', v);
+
+  /// Last catalogue of our apps that was downloaded.
+  String? get catalog => _p.getString('catalog');
+  set catalog(String? v) =>
+      v == null ? _p.remove('catalog') : _p.setString('catalog', v);
+
   /// Don't offer the reminder again before this moment (ms since epoch).
   int get reminderAskAfter => _p.getInt('reminderAskAfter') ?? 0;
   set reminderAskAfter(int v) => _p.setInt('reminderAskAfter', v);

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../services/catalog.dart';
 import '../services/display.dart';
 import '../services/library.dart';
 import '../services/platform.dart';
@@ -7,31 +8,11 @@ import '../services/store.dart';
 import '../services/updater.dart';
 import '../theme/app_theme.dart';
 import '../widgets/brand.dart';
+import '../widgets/catalog_image.dart';
+import 'publisher_screen.dart';
 import 'reader_screen.dart';
 import 'search_screen.dart';
 import 'sheets.dart';
-
-/// The other apps by the same publisher.
-const _otherApps = [
-  (
-    'ميقات',
-    'أذان الصلوات الخمس بتوقيت القاهرة، من غير نت',
-    'com.salahpath.app.adhan',
-    'https://github.com/YahiaMohamad/adhan/releases/latest',
-  ),
-  (
-    'مشهود',
-    'رفيق الإمام في اختيار آيات الصلاة',
-    'com.mashhood.app',
-    'https://github.com/YahiaMohamad/mashhood/releases/latest/download/mashhood.apk',
-  ),
-  (
-    'تثبيت',
-    'مصحف لتسجيل أخطاء الحفظ ومراجعتها',
-    'com.tathbeet.app',
-    'https://github.com/YahiaMohamad/tathbeet/releases/latest/download/tathbeet.apk',
-  ),
-];
 
 const _nowLabels = {1: 'وقت الصبح', 2: 'وقت المسا', 11: 'قبل ما تنام'};
 
@@ -54,6 +35,7 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   final updater = Updater.instance;
+  Catalog? _catalog;
 
   @override
   void initState() {
@@ -63,6 +45,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     Store.progressRevision.addListener(_refresh);
     updater.check();
     syncWidget(widget.library);
+    CatalogRepo.local().then((c) {
+      if (mounted) setState(() => _catalog = c);
+    });
   }
 
   @override
@@ -119,10 +104,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             tooltip: 'المزيد',
             onSelected: (v) => v == 'reminder'
                 ? showReminderSettings(context, widget.library)
-                : showAbout_(context),
+                : _openPublisher(),
             itemBuilder: (_) => const [
               PopupMenuItem(value: 'reminder', child: Text('التذكير')),
-              PopupMenuItem(value: 'about', child: Text('عن التطبيق')),
+              PopupMenuItem(value: 'about', child: Text('عن الناشر')),
             ],
           ),
           const SizedBox(width: 4),
@@ -163,15 +148,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               ),
             ),
           ],
-          _heading('تطبيقات تانية لينا'),
-          SoftCard(
-            child: Column(
-              children: [
-                for (var i = 0; i < _otherApps.length; i++)
-                  _app(_otherApps[i], i > 0),
-              ],
+          if (_catalog case final catalog?) ...[
+            _heading('تطبيقاتنا التانية'),
+            SoftCard(
+              child: Column(
+                children: [
+                  for (var i = 0; i < catalog.apps.length; i++)
+                    _app(catalog.apps[i], i > 0),
+                ],
+              ),
             ),
-          ),
+          ],
           const SizedBox(height: 28),
           const NameVerse(size: 19),
         ],
@@ -257,11 +244,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
   }
 
-  Widget _app((String, String, String, String) app, bool divider) {
+  Widget _app(FamilyApp app, bool divider) {
     final c = context.colors;
-    final (name, about, package, url) = app;
     return InkWell(
-      onTap: () => Native.openApp(package, url),
+      onTap: _openPublisher,
       child: Container(
         margin: const EdgeInsets.symmetric(horizontal: 16),
         padding: const EdgeInsets.symmetric(vertical: 12),
@@ -272,28 +258,36 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             : null,
         child: Row(
           children: [
+            CatalogImage(app.icon, width: 40, height: 40),
+            const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    name,
+                    app.name,
                     style: const TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
-                  Text(about, style: TextStyle(fontSize: 13, color: c.muted)),
+                  Text(
+                    app.tagline,
+                    style: TextStyle(fontSize: 13, color: c.muted),
+                  ),
                 ],
               ),
             ),
-            const SizedBox(width: 8),
-            Icon(Icons.arrow_circle_down_rounded, color: c.muted),
+            Icon(Icons.chevron_right_rounded, size: 20, color: c.muted),
           ],
         ),
       ),
     );
   }
+
+  void _openPublisher() => Navigator.of(
+    context,
+  ).push(MaterialPageRoute<void>(builder: (_) => const PublisherScreen()));
 }
 
 class _NowCard extends StatelessWidget {

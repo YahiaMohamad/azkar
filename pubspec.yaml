@@ -22,6 +22,9 @@ flutter:
   uses-material-design: true
   assets:
     - assets/azkar/
+    - assets/catalog/
+    - assets/catalog/icons/
+    - assets/catalog/shots/
 
   fonts:
     - family: Plex
