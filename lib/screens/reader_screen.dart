@@ -10,6 +10,7 @@ import '../services/platform.dart';
 import '../services/store.dart';
 import '../theme/app_theme.dart';
 import '../widgets/brand.dart';
+import '../services/insider.dart';
 import 'done_screen.dart';
 import 'sheets.dart';
 
@@ -85,6 +86,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
     setState(() => progress.counts[e.id] = done + 1);
     final completed = done + 1 == e.count;
     completed ? HapticFeedback.mediumImpact() : HapticFeedback.lightImpact();
+    if (completed) Insider.instance.count('dhikr_done');
     await _save();
     if (!completed || !mounted) return;
 
@@ -118,13 +120,16 @@ class _ReaderScreenState extends State<ReaderScreen> {
 
   Future<void> _finish() async {
     progress.done = true;
+    Insider.instance.count('set_done');
     await _save();
     await syncWidget(widget.library);
     if (!mounted) return;
     Navigator.of(context).pushReplacement(
       MaterialPageRoute<void>(
-        builder: (_) =>
-            DoneScreen(library: widget.library, categoryId: info.id),
+        builder: (_) => TrackScreen(
+          'done',
+          child: DoneScreen(library: widget.library, categoryId: info.id),
+        ),
       ),
     );
   }
@@ -541,6 +546,16 @@ Route<void> categoryRoute(
   int? startAt,
 }) => MaterialPageRoute<void>(
   builder: (_) => readingCategories.contains(id)
-      ? ArticleScreen(info: library[id]!, startAt: startAt)
-      : ReaderScreen(library: library, categoryId: id, startAt: startAt),
+      ? TrackScreen(
+          'article',
+          child: ArticleScreen(info: library[id]!, startAt: startAt),
+        )
+      : TrackScreen(
+          'reader',
+          child: ReaderScreen(
+            library: library,
+            categoryId: id,
+            startAt: startAt,
+          ),
+        ),
 );

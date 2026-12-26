@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import 'insider.dart';
 import 'platform.dart';
 import 'store.dart';
 
@@ -78,6 +79,7 @@ class Updater extends ChangeNotifier {
     if (now < store.updateHiddenUntil) return;
     if (phase != UpdatePhase.none) return;
     release = r;
+    Insider.instance.count('update_shown');
     _set(UpdatePhase.available);
   }
 
@@ -110,11 +112,13 @@ class Updater extends ChangeNotifier {
   Future<void> download({bool retry = true}) async {
     final r = release;
     if (r == null || phase == UpdatePhase.downloading) return;
+    if (retry) Insider.instance.count('update_tapped');
     progress = 0;
     _set(UpdatePhase.downloading);
     Native.channel.setMethodCallHandler(_onNative);
     try {
       _file = await Native.download(r.url, r.sha256, r.size);
+      Insider.instance.count('update_downloaded');
       _set(UpdatePhase.ready);
       await install();
     } on PlatformException catch (e) {
@@ -122,8 +126,10 @@ class Updater extends ChangeNotifier {
         phase = UpdatePhase.available;
         return download(retry: false);
       }
+      Insider.instance.count('update_failed');
       _set(e.code == 'space' ? UpdatePhase.noSpace : UpdatePhase.failed);
     } catch (_) {
+      Insider.instance.count('update_failed');
       _set(UpdatePhase.failed);
     }
   }

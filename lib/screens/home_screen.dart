@@ -9,6 +9,7 @@ import '../services/updater.dart';
 import '../theme/app_theme.dart';
 import '../widgets/brand.dart';
 import '../widgets/catalog_image.dart';
+import '../services/insider.dart';
 import 'publisher_screen.dart';
 import 'reader_screen.dart';
 import 'search_screen.dart';
@@ -96,7 +97,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             onPressed: () => Navigator.push(
               context,
               MaterialPageRoute<void>(
-                builder: (_) => SearchScreen(library: widget.library),
+                builder: (_) => TrackScreen(
+                  'search',
+                  child: SearchScreen(library: widget.library),
+                ),
               ),
             ),
           ),
@@ -285,9 +289,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
   }
 
-  void _openPublisher() => Navigator.of(
-    context,
-  ).push(MaterialPageRoute<void>(builder: (_) => const PublisherScreen()));
+  void _openPublisher() => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => TrackScreen('publisher', child: const PublisherScreen()),
+    ),
+  );
 }
 
 class _NowCard extends StatelessWidget {

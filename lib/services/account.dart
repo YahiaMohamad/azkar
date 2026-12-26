@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import 'insider.dart';
 import 'platform.dart';
 
 /// Optional Google sign-in. Nothing in the app depends on it.
@@ -19,6 +20,7 @@ class Account extends ChangeNotifier {
     final state = await Native.account();
     ready = state?['ready'] == true;
     email = state?['email'] as String? ?? '';
+    Insider.instance.user(email);
     notifyListeners();
   }
 
@@ -37,6 +39,11 @@ class Account extends ChangeNotifier {
       _ => 'الدخول مانفعش. اتأكد إن النت شغال وجرّب تاني.',
     };
     await load();
+    if (failure == null) {
+      Insider.instance.count('signin_ok');
+    } else if (failure != 'cancelled') {
+      Insider.instance.count('signin_failed');
+    }
     return failure == null;
   }
 

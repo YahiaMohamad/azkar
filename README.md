@@ -46,7 +46,7 @@ flutter build apk --release
 
 ## تطبيقاتنا التانية والدخول بجوجل
 
-- الكتالوج بيتقري من `tathbeet/catalog/`، ومنه نسخة احتياطية في `assets/catalog/`.
+- الكتالوج بيتقري من ريبو `android-apps`، ومنه نسخة احتياطية في `assets/catalog/`.
 - صور طمأنينة للكتالوج في `catalog-shots/`.
 - الدخول بجوجل مستخبي لحد ما يتحط ملف `android/firebase.properties` (مش أسرار) وفيه:
   `apiKey`، `appId`، `projectId`، `webClientId`. ولازم بصمة SHA-1 لمفتاح التوقيع تتسجل في Firebase.

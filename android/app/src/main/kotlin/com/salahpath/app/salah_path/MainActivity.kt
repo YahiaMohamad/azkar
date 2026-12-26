@@ -1,6 +1,9 @@
 package com.salahpath.app.salah_path
 
 import android.Manifest
+import android.content.ActivityNotFoundException
+import android.provider.MediaStore
+import kotlin.concurrent.thread
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
@@ -25,6 +28,41 @@ class MainActivity : FlutterActivity() {
     private var launchCategory: Int? = null
     private var permissionResult: MethodChannel.Result? = null
     private val account by lazy { Account(this) }
+    private var imageResult: MethodChannel.Result? = null
+
+    /** The system picker: no storage permission needed. */
+    private fun pickImage(result: MethodChannel.Result) {
+        imageResult?.success(null)
+        imageResult = result
+        val intent = if (Build.VERSION.SDK_INT >= 33) {
+            Intent(MediaStore.ACTION_PICK_IMAGES)
+        } else {
+            Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE)
+        }
+        try {
+            @Suppress("DEPRECATION")
+            startActivityForResult(intent.setType("image/*"), PICK_IMAGE)
+        } catch (_: ActivityNotFoundException) {
+            imageResult = null
+            result.success(null)
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode != PICK_IMAGE) {
+            @Suppress("DEPRECATION")
+            return super.onActivityResult(requestCode, resultCode, data)
+        }
+        val result = imageResult ?: return
+        imageResult = null
+        val uri = data?.data
+        if (resultCode != RESULT_OK || uri == null) return result.success(null)
+        thread {
+            val encoded = Pictures.shrink(this, uri)
+            runOnUiThread { result.success(encoded) }
+        }
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -80,6 +118,11 @@ class MainActivity : FlutterActivity() {
                 account.signOut()
                 result.success(null)
             }
+            "filesDir" -> result.success(filesDir.path)
+            "device" -> result.success(
+                "${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}",
+            )
+            "pickImage" -> pickImage(result)
             "requestNotifications" -> requestNotifications(result)
             "setReminder" -> {
                 Reminders.save(
@@ -227,6 +270,8 @@ class MainActivity : FlutterActivity() {
     }
 
     companion object {
+        private const val PICK_IMAGE = 4101
+
         fun open(context: Context, category: Int): Intent =
             Intent(context, MainActivity::class.java)
                 .setAction("tumaanina.OPEN.$category")

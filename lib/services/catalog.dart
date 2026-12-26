@@ -82,9 +82,9 @@ class Catalog {
 /// The catalogue is read from the net and kept, with a copy inside the app for
 /// when there is no network.
 class CatalogRepo {
-  /// Moves to the `android-apps` repository once that exists.
+  /// The shared repository of our apps' names, pictures and links.
   static const base =
-      'https://raw.githubusercontent.com/YahiaMohamad/tathbeet/main/catalog/';
+      'https://raw.githubusercontent.com/YahiaMohamad/android-apps/main/';
 
   static Directory get _cache =>
       Directory('${Directory.systemTemp.path}/catalog');

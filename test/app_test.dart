@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -5,6 +6,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:salah_path/screens/done_screen.dart';
+import 'package:salah_path/services/insider.dart';
+import 'package:salah_path/screens/feedback_screen.dart';
 import 'package:salah_path/services/catalog.dart';
 import 'package:salah_path/services/account.dart';
 import 'package:salah_path/screens/signin_screen.dart';
@@ -394,5 +397,125 @@ void main() {
     expect(done, isTrue);
     expect(Store.instance.signInAsked, isTrue);
     Account.instance.debugSet(ready: false);
+  });
+
+  group('insider', () {
+    final sent = <(String, Uri, String)>[];
+    var online = true;
+    late Directory dir;
+
+    Future<(int, String)> fake(
+      String method,
+      Uri url,
+      String body,
+      Map<String, String> headers,
+    ) async {
+      if (!online) throw const SocketException('offline');
+      sent.add((method, url, body));
+      if (url.host == 'identitytoolkit.googleapis.com') {
+        return (200, '{"idToken":"t","refreshToken":"r","localId":"u1"}');
+      }
+      return (200, '{}');
+    }
+
+    setUp(() async {
+      await _prefs();
+      sent.clear();
+      online = true;
+      dir = Directory.systemTemp.createTempSync('insider');
+      clock = () => DateTime(2026, 12, 26, 7, 9);
+      await Insider.instance.init(
+        transport: fake,
+        filesDir: dir.path,
+        version: 3009,
+        device: 'phone',
+      );
+    });
+    tearDown(() => dir.deleteSync(recursive: true));
+
+    Map<String, dynamic> usage() {
+      final doc = sent.lastWhere((s) => s.$2.path.contains('/usage/'));
+      return (json.decode(doc.$3) as Map)['fields'] as Map<String, dynamic>;
+    }
+
+    test(
+      'a day is counted offline and sent later, in the agreed shape',
+      () async {
+        online = false;
+        final app = Insider.instance;
+        app.user(' Someone@Example.com ');
+        app.start();
+        clock = () => DateTime(2026, 12, 26, 7, 10);
+        final screen = Object();
+        app.enter(screen, 'reader');
+        clock = () => DateTime(2026, 12, 26, 7, 10, 30);
+        app.leave(screen);
+        app.stop();
+        // Back within seconds: the same opening.
+        app.start();
+        app.stop();
+        await app.flush();
+        expect(sent, isEmpty);
+
+        online = true;
+        await app.flush();
+        final f = usage();
+        expect(f.keys.toSet(), {
+          'app', 'date', 'uid', 'user', 'version', 'seconds', 'active', //
+          'screens', 'counts', 'updatedAt',
+        });
+        expect(f['app'], {'stringValue': 'tumaanina'});
+        expect(f['seconds'], {'integerValue': '90'});
+        expect(f['active'], {'booleanValue': true});
+        expect((f['user'] as Map)['stringValue'], hasLength(64));
+        expect(json.encode(f), isNot(contains('example')));
+        final screens = (f['screens'] as Map)['mapValue']['fields'];
+        expect(screens['main'], {'integerValue': '60'});
+        expect(screens['reader'], {'integerValue': '30'});
+        final counts = (f['counts'] as Map)['mapValue']['fields'];
+        expect(counts['open'], {'integerValue': '1'});
+        expect(sent.last.$1, 'PATCH');
+        expect(sent.last.$2.path, endsWith('/usage/tumaanina_2026-12-26_u1'));
+
+        sent.clear();
+        await app.flush();
+        expect(sent, isEmpty, reason: 'nothing changed');
+      },
+    );
+
+    test('a finished dhikr makes the day active', () async {
+      Insider.instance.count('dhikr_done');
+      await Insider.instance.flush();
+      expect(usage()['active'], {'booleanValue': true});
+      expect(usage()['seconds'], {'integerValue': '0'});
+    });
+
+    test('feedback waits for the net and carries no user id', () async {
+      online = false;
+      final ok = Insider.instance.feedback(type: 'idea', text: 'خط أكبر');
+      expect(ok, isTrue);
+      await Insider.instance.flush();
+      final queue = Directory('${dir.path}/feedback');
+      expect(queue.listSync(), hasLength(1));
+
+      online = true;
+      await Insider.instance.flush();
+      expect(queue.listSync(), isEmpty);
+      final post = sent.firstWhere((s) => s.$2.path.endsWith('/feedback'));
+      final f = (json.decode(post.$3) as Map)['fields'] as Map;
+      expect(f.keys.toSet(), {
+        'app', 'version', 'type', 'text', 'email', 'image', 'device', //
+        'createdAt',
+      });
+      expect(f['email'], {'stringValue': ''});
+    });
+  });
+
+  testWidgets('screens: feedback', (tester) async {
+    await _prefs();
+    await _phone(tester);
+    await tester.pumpWidget(_app(const FeedbackScreen()));
+    await tester.enterText(find.byType(TextField).first, 'الخط صغير شوية');
+    await _shot(tester, 'feedback');
   });
 }

@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 
 import '../services/account.dart';
 import '../services/catalog.dart';
+import '../services/insider.dart';
 import '../services/platform.dart';
 import '../theme/app_theme.dart';
 import '../widgets/brand.dart';
 import '../widgets/catalog_image.dart';
+import 'feedback_screen.dart';
 
 /// «عن الناشر»: who makes the app, and our other apps.
 class PublisherScreen extends StatefulWidget {
@@ -87,6 +89,21 @@ class _PublisherScreenState extends State<PublisherScreen>
               Text(
                 catalog.about,
                 style: const TextStyle(fontSize: 16, height: 1.8),
+              ),
+              const SizedBox(height: 14),
+              FilledButton(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) =>
+                        TrackScreen('feedback', child: const FeedbackScreen()),
+                  ),
+                ),
+                child: const Text('ابعت رأيك أو مشكلة'),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'بنعدّ أرقام استخدام من غير أسماء ولا محتوى، عشان نحسّن التطبيق.',
+                style: TextStyle(fontSize: 12, color: c.muted),
               ),
               if (account.ready) _account(c, account),
               Padding(
@@ -213,7 +230,10 @@ class _PublisherScreenState extends State<PublisherScreen>
               style: FilledButton.styleFrom(
                 minimumSize: const Size.fromHeight(46),
               ),
-              onPressed: () => Native.openApp(app.id, app.apk),
+              onPressed: () {
+                Insider.instance.count('family_tap');
+                Native.openApp(app.id, app.apk);
+              },
               child: Text(installed ? 'افتح' : 'نزّل'),
             ),
           ],

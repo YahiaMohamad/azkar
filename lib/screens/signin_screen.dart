@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../services/account.dart';
+import '../services/insider.dart';
 import '../services/store.dart';
 import '../theme/app_theme.dart';
 import '../widgets/brand.dart';
@@ -13,6 +14,7 @@ class SignInScreen extends StatelessWidget {
 
   void _finish() {
     Store.instance.signInAsked = true;
+    if (!Account.instance.signedIn) Insider.instance.count('signin_skipped');
     onDone();
   }
 
@@ -35,7 +37,7 @@ class SignInScreen extends StatelessWidget {
                   const Wordmark(size: 28),
                   const SizedBox(height: 28),
                   Text(
-                    'لو دخلت بحساب جوجل، اسمك وإيميلك هيتحفظوا عندنا. ولو مش عايز، عادي: كل الأذكار شغالة من غير حساب ومن غير نت.',
+                    'لو دخلت بحساب جوجل، اسمك وإيميلك هيتحفظوا عندنا، ونقدر نوصلك لو اشتكيت أو طلبت حاجة. ولو مش عايز، عادي: تقدر تبلّغنا من غير ما نعرف انت مين، وكل الأذكار شغالة من غير حساب ومن غير نت.',
                     textAlign: TextAlign.center,
                     style: TextStyle(fontSize: 17, height: 1.8, color: c.muted),
                   ),

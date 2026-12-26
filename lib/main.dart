@@ -7,6 +7,7 @@ import 'screens/onboarding_screen.dart';
 import 'screens/reader_screen.dart';
 import 'screens/signin_screen.dart';
 import 'services/account.dart';
+import 'services/insider.dart';
 import 'services/library.dart';
 import 'services/platform.dart';
 import 'services/store.dart';
@@ -16,6 +17,11 @@ import 'theme/app_theme.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Store.load();
+  try {
+    await Insider.instance.init();
+  } catch (_) {
+    // Counting must never keep the adhkar from opening.
+  }
   runApp(const TumaaninaApp());
 }
 
@@ -26,7 +32,8 @@ class TumaaninaApp extends StatefulWidget {
   State<TumaaninaApp> createState() => _TumaaninaAppState();
 }
 
-class _TumaaninaAppState extends State<TumaaninaApp> {
+class _TumaaninaAppState extends State<TumaaninaApp>
+    with WidgetsBindingObserver {
   final _navigator = GlobalKey<NavigatorState>();
   Map<int, CategoryInfo>? _library;
   bool _failed = false;
@@ -39,6 +46,20 @@ class _TumaaninaAppState extends State<TumaaninaApp> {
     };
     Updater.instance.listen();
     _load();
+    WidgetsBinding.instance.addObserver(this);
+    Insider.instance.start();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) Insider.instance.start();
+    if (state == AppLifecycleState.paused) Insider.instance.stop();
   }
 
   Future<void> _load() async {
@@ -70,10 +91,12 @@ class _TumaaninaAppState extends State<TumaaninaApp> {
   Widget _first(Map<int, CategoryInfo> library) {
     final store = Store.instance;
     void next() => setState(() {});
-    if (!store.onboarded) return OnboardingScreen(onDone: next);
+    if (!store.onboarded) {
+      return TrackScreen('onboarding', child: OnboardingScreen(onDone: next));
+    }
     final account = Account.instance;
     if (account.ready && !account.signedIn && !store.signInAsked) {
-      return SignInScreen(onDone: next);
+      return TrackScreen('signin', child: SignInScreen(onDone: next));
     }
     return HomeScreen(library: library);
   }

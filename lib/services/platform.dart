@@ -39,6 +39,12 @@ class Native {
 
   static Future<void> signOut() => _call('signOut');
 
+  static Future<String?> filesDir() => _call<String>('filesDir');
+  static Future<String> device() async => await _call<String>('device') ?? '';
+
+  /// A picture chosen by the person, shrunk, as base64 JPEG. Null if none.
+  static Future<String?> pickImage() => _call<String>('pickImage');
+
   static Future<bool> requestNotifications() async =>
       await _call<bool>('requestNotifications') ?? false;
 
