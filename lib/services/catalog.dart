@@ -23,6 +23,35 @@ class FamilyApp {
   final List<String> screenshots;
 }
 
+/// The latest published release of one of our apps (`versions.json`).
+class AppVersion {
+  const AppVersion(this.versionCode, this.url, this.sha256, this.size);
+
+  final int versionCode, size;
+  final String url, sha256;
+
+  /// Keyed by package name. Entries that are not from our own repositories are
+  /// left out; anything unreadable gives an empty map.
+  static Map<String, AppVersion> parse(String raw) {
+    final out = <String, AppVersion>{};
+    try {
+      (json.decode(raw) as Map<String, dynamic>).forEach((id, value) {
+        if (value is! Map) return;
+        final code = value['versionCode'], url = value['url'];
+        final sha = value['sha256'], size = value['size'];
+        if (code is! int || url is! String || sha is! String) return;
+        // Uri.parse folds "..", so a path cannot climb out of our account.
+        final u = Uri.tryParse(url);
+        if (u == null || !u.toString().startsWith(_ours)) return;
+        out[id] = AppVersion(code, u.toString(), sha, size is int ? size : 0);
+      });
+    } catch (_) {}
+    return out;
+  }
+
+  static const _ours = 'https://github.com/YahiaMohamad/';
+}
+
 class Catalog {
   const Catalog(this.publisher, this.about, this.apps);
 
@@ -108,6 +137,18 @@ class CatalogRepo {
     final parsed = Catalog.parse(raw);
     if (parsed != null) Store.instance.catalog = raw;
     return parsed;
+  }
+
+  static Map<String, AppVersion> localVersions() =>
+      AppVersion.parse(Store.instance.versions ?? '{}');
+
+  static Future<Map<String, AppVersion>> refreshVersions() async {
+    final bytes = await _get('versions.json');
+    if (bytes != null) {
+      final raw = utf8.decode(bytes, allowMalformed: true);
+      if (AppVersion.parse(raw).isNotEmpty) Store.instance.versions = raw;
+    }
+    return localVersions();
   }
 
   static File? cached(String path) {

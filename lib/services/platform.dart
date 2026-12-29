@@ -22,8 +22,9 @@ class Native {
   static Future<void> openApp(String package, String url) =>
       _call('openApp', {'package': package, 'url': url});
 
-  static Future<bool> installed(String package) async =>
-      await _call<bool>('installed', package) ?? false;
+  /// The version on the phone, 0 if the app is not installed.
+  static Future<int> installedVersion(String package) async =>
+      await _call<int>('installedVersion', package) ?? 0;
 
   static Future<Map<dynamic, dynamic>?> account() =>
       _call<Map<dynamic, dynamic>>('account');
@@ -40,6 +41,7 @@ class Native {
   static Future<void> signOut() => _call('signOut');
 
   static Future<String?> filesDir() => _call<String>('filesDir');
+
   /// A random id shared by our apps on this phone (FamilyId.kt).
   static Future<String> phoneId() async => await _call<String>('phoneId') ?? '';
   static Future<String> device() async => await _call<String>('device') ?? '';
@@ -81,11 +83,17 @@ class Native {
       await _call<int>('versionCode') ?? 0;
 
   /// Downloads and verifies a release. Throws PlatformException with code
-  /// `space`, `hash` or `network`.
-  static Future<String> download(String url, String sha256, int size) async =>
-      (await channel.invokeMethod<String>('download', {
-        'url': url,
-        'sha256': sha256,
-        'size': size,
-      }))!;
+  /// `space`, `hash`, `package` or `network`. [package] is set for one of our
+  /// other apps, and the file must then be that app.
+  static Future<String> download(
+    String url,
+    String sha256,
+    int size, {
+    String? package,
+  }) async => (await channel.invokeMethod<String>('download', {
+    'url': url,
+    'sha256': sha256,
+    'size': size,
+    'package': package,
+  }))!;
 }

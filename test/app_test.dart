@@ -418,6 +418,106 @@ void main() {
     await _shot(tester, 'publisher_more');
   });
 
+  group('our other apps', () {
+    const id = 'com.mashhood.app';
+    const good =
+        'https://github.com/YahiaMohamad/mashhood/releases/download/build-20/mashhood.apk';
+    String versions(int code, [String url = good]) =>
+        '{"$id":{"versionCode":$code,"url":"$url","sha256":"ab","size":10}}';
+
+    test('only releases from our own repositories are read', () {
+      expect(AppVersion.parse(versions(20)).keys, [id]);
+      for (final url in [
+        'https://example.com/x.apk',
+        'http://github.com/YahiaMohamad/a.apk',
+        'https://github.com/YahiaMohamad/../evil/a.apk',
+      ]) {
+        expect(AppVersion.parse(versions(20, url)), isEmpty, reason: url);
+      }
+      expect(AppVersion.parse('not json'), isEmpty);
+    });
+
+    Future<List<MethodCall>> open(
+      WidgetTester tester, {
+      required int installed,
+      required int latest,
+      String? error,
+    }) async {
+      await _prefs({'versions': versions(latest)});
+      await _phone(tester);
+      final calls = <MethodCall>[];
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(Native.channel, (call) async {
+        calls.add(call);
+        if (call.method == 'installedVersion') {
+          return call.arguments == id ? installed : 0;
+        }
+        if (call.method == 'download') {
+          if (error != null) throw PlatformException(code: error);
+          return '/cache/x.apk';
+        }
+        return null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(
+          Native.channel,
+          (call) async => null,
+        ),
+      );
+      await tester.pumpWidget(_app(const PublisherScreen()));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('get-$id')),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.ensureVisible(find.byKey(const ValueKey('get-$id')));
+      await tester.pumpAndSettle();
+      return calls;
+    }
+
+    String label(WidgetTester tester) => tester
+        .widget<Text>(
+          find.descendant(
+            of: find.byKey(const ValueKey('get-$id')),
+            matching: find.byType(Text),
+          ),
+        )
+        .data!;
+
+    for (final (name, installed, latest, text) in [
+      ('not installed', 0, 20, 'نزّل'),
+      ('outdated', 15, 20, 'حدّث'),
+      ('current', 20, 20, 'افتح'),
+    ]) {
+      testWidgets('button when $name', (tester) async {
+        await open(tester, installed: installed, latest: latest);
+        expect(label(tester), text);
+      });
+    }
+
+    testWidgets('a good file goes to the installer', (tester) async {
+      final calls = await open(tester, installed: 0, latest: 20);
+      await tester.tap(find.byKey(const ValueKey('get-$id')));
+      await tester.pumpAndSettle();
+      final download = calls.singleWhere((c) => c.method == 'download');
+      expect((download.arguments as Map)['package'], id);
+      expect(calls.where((c) => c.method == 'install'), hasLength(1));
+    });
+
+    for (final code in ['hash', 'package']) {
+      testWidgets('a wrong $code is refused', (tester) async {
+        final calls = await open(tester, installed: 0, latest: 20, error: code);
+        await tester.tap(find.byKey(const ValueKey('get-$id')));
+        await tester.pumpAndSettle();
+        expect(calls.where((c) => c.method == 'install'), isEmpty);
+        expect(find.text('التنزيل ماكملش. جرّب تاني'), findsOneWidget);
+        expect(label(tester), 'نزّل');
+      });
+    }
+  });
+
   testWidgets('sign-in can be skipped, once', (tester) async {
     await _prefs();
     await _phone(tester);

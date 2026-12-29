@@ -96,6 +96,11 @@ class Store {
   set catalog(String? v) =>
       v == null ? _p.remove('catalog') : _p.setString('catalog', v);
 
+  /// Last `versions.json` of our apps that was downloaded.
+  String? get versions => _p.getString('versions');
+  set versions(String? v) =>
+      v == null ? _p.remove('versions') : _p.setString('versions', v);
+
   /// Don't offer the reminder again before this moment (ms since epoch).
   int get reminderAskAfter => _p.getInt('reminderAskAfter') ?? 0;
   set reminderAskAfter(int v) => _p.setInt('reminderAskAfter', v);

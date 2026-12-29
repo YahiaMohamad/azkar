@@ -2,12 +2,15 @@ import 'package:flutter/material.dart';
 
 import '../services/account.dart';
 import '../services/catalog.dart';
+import '../services/display.dart';
+import '../services/family_downloads.dart';
 import '../services/insider.dart';
 import '../services/platform.dart';
 import '../theme/app_theme.dart';
 import '../widgets/brand.dart';
 import '../widgets/catalog_image.dart';
 import 'feedback_screen.dart';
+import 'home_screen.dart';
 
 /// «عن الناشر»: who makes the app, and our other apps.
 class PublisherScreen extends StatefulWidget {
@@ -20,13 +23,17 @@ class PublisherScreen extends StatefulWidget {
 class _PublisherScreenState extends State<PublisherScreen>
     with WidgetsBindingObserver {
   Catalog? _catalog;
-  Set<String> _installed = {};
+  Map<String, int> _installed = {};
+  Map<String, AppVersion> _versions = {};
+  final _downloads = FamilyDownloads.instance;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     Account.instance.addListener(_refresh);
+    _downloads.addListener(_refresh);
+    _versions = CatalogRepo.localVersions();
     _load();
   }
 
@@ -34,6 +41,7 @@ class _PublisherScreenState extends State<PublisherScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     Account.instance.removeListener(_refresh);
+    _downloads.removeListener(_refresh);
     super.dispose();
   }
 
@@ -50,6 +58,8 @@ class _PublisherScreenState extends State<PublisherScreen>
   Future<void> _load() async {
     await _show(await CatalogRepo.local());
     await _show(await CatalogRepo.refresh());
+    final versions = await CatalogRepo.refreshVersions();
+    if (mounted) setState(() => _versions = versions);
   }
 
   Future<void> _show(Catalog? catalog) async {
@@ -59,9 +69,10 @@ class _PublisherScreenState extends State<PublisherScreen>
   }
 
   Future<void> _checkInstalled() async {
-    final found = <String>{};
+    final found = <String, int>{};
     for (final app in _catalog?.apps ?? const <FamilyApp>[]) {
-      if (await Native.installed(app.id)) found.add(app.id);
+      final code = await Native.installedVersion(app.id);
+      if (code > 0) found[app.id] = code;
     }
     if (mounted) setState(() => _installed = found);
   }
@@ -172,7 +183,6 @@ class _PublisherScreenState extends State<PublisherScreen>
   );
 
   Widget _card(AppColors c, FamilyApp app) {
-    final installed = _installed.contains(app.id);
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: SoftCard(
@@ -226,19 +236,66 @@ class _PublisherScreenState extends State<PublisherScreen>
                 ),
               ),
             const SizedBox(height: 10),
-            FilledButton(
-              style: FilledButton.styleFrom(
-                minimumSize: const Size.fromHeight(46),
-              ),
-              onPressed: () {
-                Insider.instance.count('family_tap');
-                Native.openApp(app.id, app.apk);
-              },
-              child: Text(installed ? 'افتح' : 'نزّل'),
-            ),
+            ..._actions(c, app),
           ],
         ),
       ),
     );
+  }
+
+  /// «نزّل», «حدّث» or «افتح», depending on what is on the phone.
+  List<Widget> _actions(AppColors c, FamilyApp app) {
+    final installed = _installed[app.id] ?? 0;
+    final latest = _versions[app.id];
+    final progress = _downloads.progress(app.id);
+    final outdated =
+        installed > 0 && latest != null && installed < latest.versionCode;
+
+    void open() => Native.openApp(app.id, app.apk);
+
+    final String label;
+    VoidCallback? action;
+    if (progress != null) {
+      label = 'بننزّل… ${ar((progress * 100).round())}٪';
+    } else if (installed > 0 && !outdated) {
+      label = 'افتح';
+      action = () {
+        Insider.instance.count('family_tap');
+        open();
+      };
+    } else {
+      label = outdated ? 'حدّث' : 'نزّل';
+      action = () async {
+        Insider.instance.count('family_tap');
+        // Not published in versions.json: the plain link, as before.
+        if (latest == null) return Native.openUrl(app.apk);
+        await askInstallPermission(context, '«${app.name}»');
+        await _downloads.start(app.id, latest);
+      };
+    }
+    return [
+      FilledButton(
+        key: ValueKey('get-${app.id}'),
+        style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(46)),
+        onPressed: action,
+        child: Text(label),
+      ),
+      if (progress != null)
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: LinearProgressIndicator(value: progress),
+        ),
+      if (_downloads.failed(app.id))
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Text(
+            'التنزيل ماكملش. جرّب تاني',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 13, color: c.error),
+          ),
+        ),
+      if (outdated && progress == null)
+        TextButton(onPressed: open, child: const Text('افتح')),
+    ];
   }
 }

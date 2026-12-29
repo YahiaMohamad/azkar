@@ -586,6 +586,12 @@ class UpdateBanner extends StatelessWidget {
 
 /// Android asks once for permission to install; say why before it does.
 Future<void> startUpdate(BuildContext context, Updater updater) async {
+  await askInstallPermission(context, 'التحديث');
+  await updater.download();
+}
+
+/// Explains Android's install permission, if it has not been given yet.
+Future<void> askInstallPermission(BuildContext context, String what) async {
   if (!await Native.canInstall()) {
     if (!context.mounted) return;
     await showAppSheet(
@@ -595,9 +601,9 @@ Future<void> startUpdate(BuildContext context, Updater updater) async {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             sheetTitle('خطوة لأول مرة بس'),
-            const Text(
-              'أندرويد هيطلب إذن عشان «طمأنينة» تثبّت التحديث. فعّل «السماح من المصدر ده» وارجع.',
-              style: TextStyle(fontSize: 16, height: 1.8),
+            Text(
+              'أندرويد هيطلب إذن عشان «طمأنينة» تثبّت $what. فعّل «السماح من المصدر ده» وارجع.',
+              style: const TextStyle(fontSize: 16, height: 1.8),
             ),
             const SizedBox(height: 18),
             FilledButton(
@@ -612,7 +618,6 @@ Future<void> startUpdate(BuildContext context, Updater updater) async {
       ),
     );
   }
-  await updater.download();
 }
 
 /// Opens by itself when a new version is found.

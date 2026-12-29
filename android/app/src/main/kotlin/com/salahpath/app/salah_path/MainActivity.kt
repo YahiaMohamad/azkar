@@ -109,9 +109,7 @@ class MainActivity : FlutterActivity() {
                 if (launch != null) start(launch) else view(call.argument<String>("url")!!)
                 result.success(null)
             }
-            "installed" -> result.success(
-                packageManager.getLaunchIntentForPackage(call.arguments as String) != null,
-            )
+            "installedVersion" -> result.success(installedVersion(call.arguments as String))
             "account" -> result.success(account.state())
             "signIn" -> account.signIn { result.success(it) }
             "signOut" -> {
@@ -153,7 +151,8 @@ class MainActivity : FlutterActivity() {
                 result.success(null)
             }
             "download" -> download(
-                call.argument("url")!!, call.argument("sha256")!!, call.argument<Number>("size")!!.toLong(), result,
+                call.argument("url")!!, call.argument("sha256")!!, call.argument<Number>("size")!!.toLong(),
+                call.argument("package"), result,
             )
             "install" -> {
                 val apk = File(call.arguments as String)
@@ -167,6 +166,15 @@ class MainActivity : FlutterActivity() {
             }
             else -> result.notImplemented()
         }
+    }
+
+    /** 0 when the app is not on the phone. */
+    @Suppress("DEPRECATION")
+    private fun installedVersion(name: String): Long = try {
+        val info = packageManager.getPackageInfo(name, 0)
+        if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
+    } catch (_: PackageManager.NameNotFoundException) {
+        0L
     }
 
     private fun start(intent: Intent) {
@@ -214,17 +222,21 @@ class MainActivity : FlutterActivity() {
         NowWidget.refresh(this)
     }
 
-    /** Downloads the release, checks its hash, and keeps only that file. */
-    private fun download(url: String, sha256: String, size: Long, result: MethodChannel.Result) {
-        val dir = File(cacheDir, "updates").apply {
+    /**
+     * Downloads a release and checks its hash. [app] is null for our own update;
+     * for one of our other apps the file must also be that package.
+     */
+    private fun download(url: String, sha256: String, size: Long, app: String?, result: MethodChannel.Result) {
+        val dir = File(cacheDir, if (app == null) "updates" else "updates/family").apply {
             mkdirs()
-            listFiles()?.forEach { it.delete() }
+            // Our own update keeps one file; the other apps keep one each.
+            if (app == null) listFiles()?.forEach { it.delete() }
         }
         if (size > 0 && dir.usableSpace < size * 2) {
             result.error("space", null, null)
             return
         }
-        val out = File(dir, "tumaanina.apk")
+        val out = File(dir, if (app == null) "tumaanina.apk" else "$app.apk")
         Thread {
             var failure: String? = null
             try {
@@ -249,7 +261,15 @@ class MainActivity : FlutterActivity() {
                                 val progress = if (total > 0) (done.toDouble() / total).coerceAtMost(1.0) else 0.0
                                 if (progress - shown >= 0.01) {
                                     shown = progress
-                                    runOnUiThread { channel?.invokeMethod("downloadProgress", progress) }
+                                    runOnUiThread {
+                                        if (app == null) {
+                                            channel?.invokeMethod("downloadProgress", progress)
+                                        } else {
+                                            channel?.invokeMethod(
+                                                "familyProgress", mapOf("package" to app, "progress" to progress),
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -258,7 +278,11 @@ class MainActivity : FlutterActivity() {
                     connection.disconnect()
                 }
                 val got = digest.digest().joinToString("") { "%02x".format(it) }
-                if (!got.equals(sha256, ignoreCase = true)) failure = "hash"
+                if (!got.equals(sha256, ignoreCase = true)) {
+                    failure = "hash"
+                } else if (app != null && packageManager.getPackageArchiveInfo(out.path, 0)?.packageName != app) {
+                    failure = "package"
+                }
             } catch (_: Exception) {
                 failure = "network"
             }
