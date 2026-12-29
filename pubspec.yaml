@@ -1,7 +1,7 @@
 name: salah_path
 description: طمأنينة — الأذكار والأدعية كلها على الجهاز بدون إنترنت.
 publish_to: 'none'
-version: 2.1.0+3000
+version: 2.1.1+3000
 
 environment:
   sdk: ^3.9.0
