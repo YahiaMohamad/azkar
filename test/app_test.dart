@@ -433,6 +433,7 @@ void main() {
 
   group('insider', () {
     final sent = <(String, Uri, String)>[];
+    var oldRules = false;
     var online = true;
     late Directory dir;
 
@@ -447,6 +448,7 @@ void main() {
       if (url.host == 'identitytoolkit.googleapis.com') {
         return (200, '{"idToken":"t","refreshToken":"r","localId":"u1"}');
       }
+      if (oldRules && body.contains('"device"')) return (403, '{}');
       return (200, '{}');
     }
 
@@ -454,6 +456,7 @@ void main() {
       await _prefs();
       sent.clear();
       online = true;
+      oldRules = false;
       dir = Directory.systemTemp.createTempSync('insider');
       clock = () => DateTime(2026, 12, 26, 7, 9);
       await Insider.instance.init(
@@ -494,7 +497,7 @@ void main() {
         final f = usage();
         expect(f.keys.toSet(), {
           'app', 'date', 'uid', 'user', 'version', 'seconds', 'active', //
-          'screens', 'counts', 'updatedAt',
+          'screens', 'counts', 'updatedAt', 'device',
         });
         expect(f['app'], {'stringValue': 'tumaanina'});
         expect(f['seconds'], {'integerValue': '90'});
@@ -514,6 +517,16 @@ void main() {
         expect(sent, isEmpty, reason: 'nothing changed');
       },
     );
+
+    test('rules without the phone fields still get the numbers', () async {
+      oldRules = true;
+      Insider.instance.count('open');
+      await Insider.instance.flush();
+      expect(usage().keys, isNot(contains('device')));
+      sent.clear();
+      await Insider.instance.flush();
+      expect(sent, isEmpty, reason: 'it arrived');
+    });
 
     test('a finished dhikr makes the day active', () async {
       Insider.instance.count('dhikr_done');
