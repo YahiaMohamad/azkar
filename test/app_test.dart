@@ -12,6 +12,9 @@ import 'package:salah_path/services/catalog.dart';
 import 'package:salah_path/services/account.dart';
 import 'package:salah_path/screens/signin_screen.dart';
 import 'package:salah_path/screens/publisher_screen.dart';
+import 'package:salah_path/screens/apps_screen.dart';
+import 'package:salah_path/screens/settings_screen.dart';
+import 'package:salah_path/screens/search_screen.dart';
 import 'package:salah_path/screens/home_screen.dart';
 import 'package:salah_path/screens/onboarding_screen.dart';
 import 'package:salah_path/screens/reader_screen.dart';
@@ -408,7 +411,7 @@ void main() {
   testWidgets('screens: publisher', (tester) async {
     await _prefs();
     await _phone(tester);
-    await tester.pumpWidget(_app(const PublisherScreen()));
+    await tester.pumpWidget(_app(const AppsScreen()));
     await tester.pumpAndSettle();
     expect(find.text('تثبيت الحفظ'), findsOneWidget);
     // Sign-in stays hidden until Firebase is set up.
@@ -465,7 +468,7 @@ void main() {
           (call) async => null,
         ),
       );
-      await tester.pumpWidget(_app(const PublisherScreen()));
+      await tester.pumpWidget(_app(const AppsScreen()));
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
         find.byKey(const ValueKey('get-$id')),
@@ -517,6 +520,137 @@ void main() {
       });
     }
   });
+
+  group('the shared places', () {
+    const feedback = 'ابعت رأيك أو مشكلة';
+
+    testWidgets('home has feedback then settings, last, and no menu', (
+      tester,
+    ) async {
+      await _prefs();
+      await _phone(tester);
+      await tester.pumpWidget(_app(HomeScreen(library: _library)));
+      await tester.pumpAndSettle();
+      expect(find.byType(PopupMenuButton<String>), findsNothing);
+      // Right to left: further along is further left.
+      final search = tester.getCenter(find.byTooltip('دوّر')).dx;
+      final talk = tester.getCenter(find.byTooltip(feedback)).dx;
+      final gear = tester.getCenter(find.byTooltip('الإعدادات')).dx;
+      expect(search, greaterThan(talk));
+      expect(talk, greaterThan(gear));
+
+      await tester.tap(find.byTooltip('الإعدادات'));
+      await tester.pumpAndSettle();
+      expect(find.byType(SettingsScreen), findsOneWidget);
+      expect(find.byTooltip(feedback), findsOneWidget);
+      await tester.tap(find.text('تطبيقاتنا'));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('get-com.tathbeet.app')),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('inner pages have feedback and no settings', (tester) async {
+      await _prefs();
+      await _phone(tester);
+      for (final page in <Widget>[
+        ReaderScreen(library: _library, categoryId: 1, startAt: 0),
+        ArticleScreen(info: _library[19]!),
+        SearchScreen(library: _library),
+        const AppsScreen(),
+        const PublisherScreen(),
+      ]) {
+        await tester.pumpWidget(_app(page));
+        await tester.pumpAndSettle();
+        expect(find.byTooltip(feedback), findsOneWidget, reason: '$page');
+        expect(find.byTooltip('الإعدادات'), findsNothing, reason: '$page');
+      }
+    });
+
+    testWidgets('the screenshot is added only when asked for', (tester) async {
+      await _prefs();
+      await _phone(tester);
+      final calls = <String>[];
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(Native.channel, (call) async {
+        calls.add(call.method);
+        // A one pixel picture.
+        return call.method == 'toJpeg'
+            ? 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+            : null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(
+          Native.channel,
+          (call) async => null,
+        ),
+      );
+      await tester.pumpWidget(
+        _app(FeedbackScreen(screenshot: Future.value(Uint8List(4)))),
+      );
+      await tester.pumpAndSettle();
+      expect(calls, isNot(contains('toJpeg')));
+      expect(find.byType(Image), findsNothing);
+      await tester.tap(find.text('ضيف صورة الشاشة اللي كنت فيها'));
+      await tester.pumpAndSettle();
+      expect(find.byType(Image), findsOneWidget);
+      await tester.tap(find.byTooltip('شيل الصورة'));
+      await tester.pumpAndSettle();
+      expect(find.byType(Image), findsNothing);
+    });
+
+    testWidgets('the look can be chosen', (tester) async {
+      await _prefs();
+      await _phone(tester);
+      expect(Store.instance.theme, 'system');
+      await tester.pumpWidget(_app(SettingsScreen(library: _library)));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('غامق'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(find.text('غامق'));
+      await tester.pumpAndSettle();
+      expect(Store.instance.theme, 'dark');
+    });
+  });
+
+  for (final (mode, width, scale) in [
+    (ThemeMode.light, 390.0, 1.0),
+    (ThemeMode.dark, 390.0, 1.0),
+    (ThemeMode.light, 360.0, 2.0),
+  ]) {
+    final name = '${mode.name}_${width.round()}_${scale.round()}';
+    testWidgets('screens: main pages $name', (tester) async {
+      await _prefs();
+      tester.view.physicalSize = Size(width * 2, 1600);
+      tester.view.devicePixelRatio = 2;
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      Account.instance.debugSet(ready: true);
+      addTearDown(() => Account.instance.debugSet(ready: false));
+      await tester.pumpWidget(_app(HomeScreen(library: _library), mode: mode));
+      await _shot(tester, 'ui_home_$name');
+      // From the home screen, so the back arrow is there as on a phone.
+      await tester.tap(find.byTooltip('الإعدادات'));
+      await tester.pumpAndSettle();
+      await _shot(tester, 'ui_settings_$name');
+      await tester.drag(find.byType(ListView).first, const Offset(0, -2000));
+      await _shot(tester, 'ui_settings_end_$name');
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        _app(
+          ReaderScreen(library: _library, categoryId: 1, startAt: 0),
+          mode: mode,
+        ),
+      );
+      await _shot(tester, 'ui_reader_$name');
+    });
+  }
 
   testWidgets('sign-in can be skipped, once', (tester) async {
     await _prefs();

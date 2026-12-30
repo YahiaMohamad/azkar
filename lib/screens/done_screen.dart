@@ -4,6 +4,7 @@ import '../services/library.dart';
 import '../services/store.dart';
 import '../theme/app_theme.dart';
 import '../widgets/brand.dart';
+import '../widgets/top_actions.dart';
 import 'reader_screen.dart';
 import 'sheets.dart';
 
@@ -52,6 +53,7 @@ class _DoneScreenState extends State<DoneScreen> {
       _ => '',
     };
     return Scaffold(
+      appBar: AppBar(actions: const [FeedbackButton(), SizedBox(width: 4)]),
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 32),

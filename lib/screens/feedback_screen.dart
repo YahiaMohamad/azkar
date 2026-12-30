@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
@@ -9,7 +10,10 @@ import '../theme/app_theme.dart';
 
 /// «ابعت رأيك أو مشكلة». Anonymous unless the person adds an email.
 class FeedbackScreen extends StatefulWidget {
-  const FeedbackScreen({super.key});
+  const FeedbackScreen({super.key, this.screenshot});
+
+  /// The screen the person came from. Added only if they ask for it.
+  final Future<Uint8List?>? screenshot;
 
   @override
   State<FeedbackScreen> createState() => _FeedbackScreenState();
@@ -26,6 +30,9 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
   void initState() {
     super.initState();
     _text.addListener(() => setState(() {}));
+    widget.screenshot?.then((png) {
+      if (mounted) setState(() => _screen = png);
+    });
   }
 
   @override
@@ -41,6 +48,23 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
     if (!mounted) return;
     setState(() {
       _picking = false;
+      if (image != null) _image = image;
+    });
+  }
+
+  Uint8List? _screen;
+  bool _screenFailed = false;
+
+  Future<void> _addScreen() async {
+    setState(() {
+      _picking = true;
+      _screenFailed = false;
+    });
+    final image = await Native.toJpeg(_screen!);
+    if (!mounted) return;
+    setState(() {
+      _picking = false;
+      _screenFailed = image == null;
       if (image != null) _image = image;
     });
   }
@@ -82,12 +106,6 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
                           fontSize: 22,
                           fontWeight: FontWeight.w700,
                         ),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        'لو مفيش نت دلوقتي، هتتبعت لوحدها أول ما يكون فيه.',
-                        textAlign: TextAlign.center,
-                        style: muted,
                       ),
                       const SizedBox(height: 24),
                       FilledButton(
@@ -132,25 +150,50 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
                   if (_image.isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.only(top: 12),
-                      child: Image.memory(
-                        base64Decode(_image),
-                        height: 220,
-                        gaplessPlayback: true,
+                      child: Stack(
+                        alignment: AlignmentDirectional.topEnd,
+                        children: [
+                          Center(
+                            child: Image.memory(
+                              base64Decode(_image),
+                              height: 220,
+                              gaplessPlayback: true,
+                            ),
+                          ),
+                          IconButton.filledTonal(
+                            tooltip: 'شيل الصورة',
+                            icon: const Icon(Icons.close_rounded),
+                            onPressed: () => setState(() => _image = ''),
+                          ),
+                        ],
+                      ),
+                    )
+                  else ...[
+                    if (_screen != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size.fromHeight(48),
+                          ),
+                          onPressed: _picking ? null : _addScreen,
+                          icon: const Icon(Icons.add_photo_alternate_outlined),
+                          label: const Text('ضيف صورة الشاشة اللي كنت فيها'),
+                        ),
+                      ),
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: TextButton(
+                        onPressed: _picking ? null : _pick,
+                        child: const Text('ضيف صورة من الموبايل'),
                       ),
                     ),
-                  Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: TextButton(
-                      onPressed: _picking
-                          ? null
-                          : _image.isEmpty
-                          ? _pick
-                          : () => setState(() => _image = ''),
-                      child: Text(
-                        _image.isEmpty ? 'ضيف صورة شاشة' : 'شيل الصورة',
+                    if (_screenFailed)
+                      Text(
+                        'الصورة ماتضافتش. جرّب تاني.',
+                        style: TextStyle(fontSize: 14, color: c.error),
                       ),
-                    ),
-                  ),
+                  ],
                   if (account.signedIn) ...[
                     CheckboxListTile(
                       contentPadding: EdgeInsets.zero,

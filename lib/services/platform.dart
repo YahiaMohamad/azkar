@@ -49,6 +49,12 @@ class Native {
   /// A picture chosen by the person, shrunk, as base64 JPEG. Null if none.
   static Future<String?> pickImage() => _call<String>('pickImage');
 
+  /// Our own screenshot as a JPEG small enough for a feedback, base64.
+  static Future<String?> toJpeg(Uint8List png) => _call<String>('toJpeg', png);
+
+  static Future<String> versionName() async =>
+      await _call<String>('versionName') ?? '';
+
   static Future<bool> requestNotifications() async =>
       await _call<bool>('requestNotifications') ?? false;
 

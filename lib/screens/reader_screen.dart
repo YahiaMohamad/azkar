@@ -10,6 +10,7 @@ import '../services/platform.dart';
 import '../services/store.dart';
 import '../theme/app_theme.dart';
 import '../widgets/brand.dart';
+import '../widgets/top_actions.dart';
 import '../services/insider.dart';
 import 'done_screen.dart';
 import 'sheets.dart';
@@ -146,16 +147,11 @@ class _ReaderScreenState extends State<ReaderScreen> {
           titleSpacing: 0,
           title: Text(info.title),
           actions: [
-            Center(
-              child: Text(
-                '${ar(index + 1)} من ${ar(info.count)}',
-                style: TextStyle(fontSize: 14, color: c.muted),
-              ),
-            ),
             TextButton(
               onPressed: () => showFontSheet(context, () => setState(() {})),
               child: const Text('الخط'),
             ),
+            const FeedbackButton(),
             const SizedBox(width: 4),
           ],
         ),
@@ -164,7 +160,16 @@ class _ReaderScreenState extends State<ReaderScreen> {
             children: [
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: ThinBar((index + 1) / info.count),
+                child: Row(
+                  children: [
+                    Expanded(child: ThinBar((index + 1) / info.count)),
+                    const SizedBox(width: 12),
+                    Text(
+                      '${ar(index + 1)} من ${ar(info.count)}',
+                      style: TextStyle(fontSize: 14, color: c.muted),
+                    ),
+                  ],
+                ),
               ),
               Expanded(
                 child: PageView.builder(
@@ -195,7 +200,10 @@ class _ReaderScreenState extends State<ReaderScreen> {
                       width: 78,
                       child: TextButton(
                         onPressed: index == 0 ? null : () => _go(index - 1),
-                        child: const Text('السابق'),
+                        child: const FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text('السابق'),
+                        ),
                       ),
                     ),
                     CounterButton(
@@ -210,7 +218,10 @@ class _ReaderScreenState extends State<ReaderScreen> {
                         onPressed: index == info.count - 1
                             ? null
                             : () => _go(index + 1),
-                        child: const Text('التالي'),
+                        child: const FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text('التالي'),
+                        ),
                       ),
                     ),
                   ],
@@ -483,6 +494,7 @@ class _ArticleScreenState extends State<ArticleScreen> {
             onPressed: () => showFontSheet(context, () => setState(() {})),
             child: const Text('الخط'),
           ),
+          const FeedbackButton(),
           const SizedBox(width: 4),
         ],
       ),

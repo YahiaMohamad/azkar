@@ -4,6 +4,7 @@ import '../services/display.dart';
 import '../services/library.dart';
 import '../theme/app_theme.dart';
 import '../widgets/brand.dart';
+import '../widgets/top_actions.dart';
 import 'reader_screen.dart';
 
 class SearchScreen extends StatefulWidget {
@@ -57,6 +58,7 @@ class _SearchScreenState extends State<SearchScreen> {
     return Scaffold(
       appBar: AppBar(
         titleSpacing: 0,
+        actions: const [FeedbackButton(), SizedBox(width: 4)],
         title: TextField(
           autofocus: true,
           textInputAction: TextInputAction.search,

@@ -107,11 +107,12 @@ class _FontPickerState extends State<FontPicker> {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        SizedBox(
-          height: 80,
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 80),
           child: Center(
             child: Text(
               'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ',
+              textAlign: TextAlign.center,
               style: TextStyle(
                 fontFamily: kReadFont,
                 // Any letter spacing pushes ayah numbers out of their marker.
@@ -238,83 +239,78 @@ Future<void> showReminderAsk(
   );
 }
 
-Future<void> showReminderSettings(
-  BuildContext context,
-  Map<int, CategoryInfo> library,
-) => showAppSheet(
-  context,
-  StatefulBuilder(
-    builder: (context, setState) {
-      final store = Store.instance;
-      Widget row(String slot) {
-        final info = library[reminderSlots[slot]]!;
-        final on = store.reminderOn(slot);
-        final minute = store.reminderMinute(slot);
-        return Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    info.title,
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
+/// The morning and evening reminders, on the settings page.
+class ReminderRows extends StatefulWidget {
+  const ReminderRows({super.key, required this.library});
+
+  final Map<int, CategoryInfo> library;
+
+  @override
+  State<ReminderRows> createState() => _ReminderRowsState();
+}
+
+class _ReminderRowsState extends State<ReminderRows> {
+  Widget _row(String slot) {
+    final store = Store.instance;
+    final info = widget.library[reminderSlots[slot]]!;
+    final on = store.reminderOn(slot);
+    final minute = store.reminderMinute(slot);
+    return Row(
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                info.title,
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              TextButton(
+                style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                onPressed: () async {
+                  final t = await showTimePicker(
+                    context: context,
+                    initialTime: TimeOfDay(
+                      hour: minute ~/ 60,
+                      minute: minute % 60,
+                    ),
+                  );
+                  if (t == null) return;
+                  await applyReminder(info, slot, on, t.hour * 60 + t.minute);
+                  if (mounted) setState(() {});
+                },
+                child: Text('الساعة ${clockLabel(minute)} · غيّر المعاد'),
+              ),
+            ],
+          ),
+        ),
+        Switch(
+          value: on,
+          onChanged: (v) async {
+            if (v && !await Native.requestNotifications()) {
+              if (mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text(
+                      'الإشعارات مقفولة. افتحها من إعدادات الموبايل.',
                     ),
                   ),
-                  TextButton(
-                    style: TextButton.styleFrom(padding: EdgeInsets.zero),
-                    onPressed: () async {
-                      final t = await showTimePicker(
-                        context: context,
-                        initialTime: TimeOfDay(
-                          hour: minute ~/ 60,
-                          minute: minute % 60,
-                        ),
-                      );
-                      if (t == null) return;
-                      await applyReminder(
-                        info,
-                        slot,
-                        on,
-                        t.hour * 60 + t.minute,
-                      );
-                      setState(() {});
-                    },
-                    child: Text('الساعة ${clockLabel(minute)} · غيّر المعاد'),
-                  ),
-                ],
-              ),
-            ),
-            Switch(
-              value: on,
-              onChanged: (v) async {
-                if (v && !await Native.requestNotifications()) {
-                  if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text(
-                          'الإشعارات مقفولة. افتحها من إعدادات الموبايل.',
-                        ),
-                      ),
-                    );
-                    Navigator.pop(context);
-                  }
-                  return;
-                }
-                await applyReminder(info, slot, v, minute);
-                setState(() {});
-              },
-            ),
-          ],
-        );
-      }
+                );
+              }
+              return;
+            }
+            await applyReminder(info, slot, v, minute);
+            if (mounted) setState(() {});
+          },
+        ),
+      ],
+    );
+  }
 
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [sheetTitle('التذكير'), row('morning'), row('evening')],
-      );
-    },
-  ),
-);
+  @override
+  Widget build(BuildContext context) =>
+      Column(children: [_row('morning'), _row('evening')]);
+}

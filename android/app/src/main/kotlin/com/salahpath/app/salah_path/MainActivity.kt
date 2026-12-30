@@ -81,7 +81,9 @@ class MainActivity : FlutterActivity() {
     private fun category(intent: Intent?): Int? {
         // Coming back from "recents" must not reopen the old shortcut.
         if (intent == null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return null
-        val id = intent.extras?.get("category")?.toString()?.toIntOrNull()
+        // Our other apps ask for a section by name (family.md §6).
+        val id = BABS[intent.getStringExtra("bab")]
+            ?: intent.extras?.get("category")?.toString()?.toIntOrNull()
         id?.let { Reminders.cancelShown(this, it) }
         return id
     }
@@ -125,6 +127,11 @@ class MainActivity : FlutterActivity() {
                 runOnUiThread { result.success(id) }
             }
             "pickImage" -> pickImage(result)
+            "toJpeg" -> thread {
+                val encoded = Pictures.shrink(call.arguments as ByteArray)
+                runOnUiThread { result.success(encoded) }
+            }
+            "versionName" -> result.success(packageManager.getPackageInfo(packageName, 0).versionName)
             "requestNotifications" -> requestNotifications(result)
             "setReminder" -> {
                 Reminders.save(
@@ -299,6 +306,7 @@ class MainActivity : FlutterActivity() {
 
     companion object {
         private const val PICK_IMAGE = 4101
+        private val BABS = mapOf("morning" to 1, "evening" to 2, "after_prayer" to 9)
 
         fun open(context: Context, category: Int): Intent =
             Intent(context, MainActivity::class.java)

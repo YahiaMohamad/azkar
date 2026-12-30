@@ -13,6 +13,7 @@ import 'services/platform.dart';
 import 'services/store.dart';
 import 'services/updater.dart';
 import 'theme/app_theme.dart';
+import 'widgets/top_actions.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -104,34 +105,48 @@ class _TumaaninaAppState extends State<TumaaninaApp>
   @override
   Widget build(BuildContext context) {
     final library = _library;
-    return MaterialApp(
-      title: 'طمأنينة',
-      debugShowCheckedModeBanner: false,
-      navigatorKey: _navigator,
-      theme: AppTheme.light,
-      darkTheme: AppTheme.dark,
-      locale: const Locale('ar'),
-      supportedLocales: const [Locale('ar')],
-      localizationsDelegates: GlobalMaterialLocalizations.delegates,
-      builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
-        value: Theme.of(context).appBarTheme.systemOverlayStyle!,
-        child: Directionality(textDirection: TextDirection.rtl, child: child!),
-      ),
-      home: _failed
-          ? const Scaffold(
-              body: Center(
-                child: Padding(
-                  padding: EdgeInsets.all(32),
-                  child: Text(
-                    'الأذكار ماتفتحتش. لو اتكررت، ثبّت التطبيق من جديد.',
-                    textAlign: TextAlign.center,
+    return ValueListenableBuilder(
+      valueListenable: Store.themeRevision,
+      builder: (context, _, __) => MaterialApp(
+        title: 'طمأنينة',
+        debugShowCheckedModeBanner: false,
+        navigatorKey: _navigator,
+        theme: AppTheme.light,
+        darkTheme: AppTheme.dark,
+        themeMode: switch (Store.instance.theme) {
+          'light' => ThemeMode.light,
+          'dark' => ThemeMode.dark,
+          _ => ThemeMode.system,
+        },
+        locale: const Locale('ar'),
+        supportedLocales: const [Locale('ar')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
+          value: Theme.of(context).appBarTheme.systemOverlayStyle!,
+          child: RepaintBoundary(
+            key: screenBoundary,
+            child: Directionality(
+              textDirection: TextDirection.rtl,
+              child: child!,
+            ),
+          ),
+        ),
+        home: _failed
+            ? const Scaffold(
+                body: Center(
+                  child: Padding(
+                    padding: EdgeInsets.all(32),
+                    child: Text(
+                      'الأذكار ماتفتحتش. لو اتكررت، ثبّت التطبيق من جديد.',
+                      textAlign: TextAlign.center,
+                    ),
                   ),
                 ),
-              ),
-            )
-          : library == null
-          ? const Scaffold()
-          : _first(library),
+              )
+            : library == null
+            ? const Scaffold()
+            : _first(library),
+      ),
     );
   }
 }

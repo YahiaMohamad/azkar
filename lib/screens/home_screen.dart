@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../services/catalog.dart';
 import '../services/display.dart';
 import '../services/library.dart';
 import '../services/platform.dart';
@@ -8,10 +7,9 @@ import '../services/store.dart';
 import '../services/updater.dart';
 import '../theme/app_theme.dart';
 import '../widgets/brand.dart';
-import '../widgets/catalog_image.dart';
+import '../widgets/top_actions.dart';
 import '../services/insider.dart';
-import 'feedback_screen.dart';
-import 'publisher_screen.dart';
+import 'settings_screen.dart';
 import 'reader_screen.dart';
 import 'search_screen.dart';
 import 'sheets.dart';
@@ -26,6 +24,32 @@ const _tileHints = {
   12: 'أول ما تصحى',
 };
 
+/// The version already offered in a sheet, so it opens once per run.
+int _offered = 0;
+
+/// «شوف لو فيه تحديث».
+Future<void> checkForUpdateNow(BuildContext context) async {
+  final updater = Updater.instance;
+  final result = await updater.check(force: true);
+  if (!context.mounted) return;
+  if (result == CheckResult.available) {
+    if (updater.phase == UpdatePhase.available) {
+      _offered = updater.release!.versionCode;
+      await showUpdateOffer(context, updater);
+    }
+    return;
+  }
+  ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(
+      content: Text(
+        result == CheckResult.upToDate
+            ? 'انت على آخر نسخة.'
+            : 'محتاج نت عشان نشوف. جرّب لما يكون فيه.',
+      ),
+    ),
+  );
+}
+
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, required this.library});
 
@@ -37,7 +61,6 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   final updater = Updater.instance;
-  Catalog? _catalog;
 
   @override
   void initState() {
@@ -48,9 +71,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     updater.check();
     WidgetsBinding.instance.addPostFrameCallback((_) => _announce());
     syncWidget(widget.library);
-    CatalogRepo.local().then((c) {
-      if (mounted) setState(() => _catalog = c);
-    });
   }
 
   @override
@@ -60,9 +80,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     Store.progressRevision.removeListener(_refresh);
     super.dispose();
   }
-
-  /// The version already offered in a sheet, so it opens once per run.
-  static int _offered = 0;
 
   void _refresh() {
     if (!mounted) return;
@@ -88,33 +105,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _checkNow() async {
-    final result = await updater.check(force: true);
-    if (!mounted) return;
-    if (result == CheckResult.available) {
-      if (updater.phase == UpdatePhase.available) {
-        _offered = updater.release!.versionCode;
-        await showUpdateOffer(context, updater);
-      }
-      return;
-    }
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          result == CheckResult.upToDate
-              ? 'انت على آخر نسخة.'
-              : 'معرفناش نشوف. اتأكد إن النت شغال.',
-        ),
-      ),
-    );
-  }
-
-  void _openFeedback() => Navigator.of(context).push(
-    MaterialPageRoute<void>(
-      builder: (_) => TrackScreen('feedback', child: const FeedbackScreen()),
-    ),
-  );
-
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // The hour (and so the "now" card) may have changed while away.
@@ -130,7 +120,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    final c = context.colors;
     final now = categoryForNow();
     final tiles = [1, 2, 9, 11, 12].where((id) => id != now).toList();
     return Scaffold(
@@ -145,7 +134,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           IconButton(
             tooltip: 'دوّر',
             icon: const Icon(Icons.search_rounded),
-            style: IconButton.styleFrom(backgroundColor: c.soft),
             onPressed: () => Navigator.push(
               context,
               MaterialPageRoute<void>(
@@ -156,23 +144,18 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               ),
             ),
           ),
-          PopupMenuButton<String>(
-            tooltip: 'المزيد',
-            onSelected: (v) => switch (v) {
-              'reminder' => showReminderSettings(context, widget.library),
-              'feedback' => _openFeedback(),
-              'update' => _checkNow(),
-              _ => _openPublisher(),
-            },
-            itemBuilder: (_) => const [
-              PopupMenuItem(value: 'reminder', child: Text('التذكير')),
-              PopupMenuItem(
-                value: 'feedback',
-                child: Text('ابعت رأيك أو مشكلة'),
+          const FeedbackButton(),
+          IconButton(
+            tooltip: 'الإعدادات',
+            icon: const Icon(Icons.settings_outlined),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => TrackScreen(
+                  'settings',
+                  child: SettingsScreen(library: widget.library),
+                ),
               ),
-              PopupMenuItem(value: 'update', child: Text('شوف لو فيه تحديث')),
-              PopupMenuItem(value: 'about', child: Text('عن الناشر')),
-            ],
+            ),
           ),
           const SizedBox(width: 4),
         ],
@@ -188,55 +171,33 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           if (updater.phase != UpdatePhase.none) UpdateBanner(updater),
           _NowCard(info: widget.library[now]!, onTap: () => _open(now)),
           const SizedBox(height: 12),
-          for (var i = 0; i < tiles.length; i += 2)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: IntrinsicHeight(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(child: _tile(tiles[i])),
-                    const SizedBox(width: 10),
-                    Expanded(child: _tile(tiles[i + 1])),
-                  ],
+          if (largeText(context))
+            for (final id in tiles)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: _tile(id),
+              )
+          else
+            for (var i = 0; i < tiles.length; i += 2)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(child: _tile(tiles[i])),
+                      const SizedBox(width: 10),
+                      Expanded(child: _tile(tiles[i + 1])),
+                    ],
+                  ),
                 ),
               ),
-            ),
           for (final (name, ids) in homeGroups) ...[
             _heading(name),
             SoftCard(
               child: Column(
                 children: [
                   for (var i = 0; i < ids.length; i++) _row(ids[i], i > 0),
-                ],
-              ),
-            ),
-          ],
-          const SizedBox(height: 16),
-          SoftCard(
-            onTap: _openFeedback,
-            padding: const EdgeInsets.all(16),
-            child: Row(
-              children: [
-                Icon(Icons.chat_bubble_outline_rounded, color: c.primary),
-                const SizedBox(width: 12),
-                const Expanded(
-                  child: Text(
-                    'ابعت رأيك أو مشكلة',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-                  ),
-                ),
-                Icon(Icons.chevron_right_rounded, size: 20, color: c.muted),
-              ],
-            ),
-          ),
-          if (_catalog case final catalog?) ...[
-            _heading('تطبيقاتنا التانية'),
-            SoftCard(
-              child: Column(
-                children: [
-                  for (var i = 0; i < catalog.apps.length; i++)
-                    _app(catalog.apps[i], i > 0),
                 ],
               ),
             ),
@@ -325,53 +286,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       ),
     );
   }
-
-  Widget _app(FamilyApp app, bool divider) {
-    final c = context.colors;
-    return InkWell(
-      onTap: _openPublisher,
-      child: Container(
-        margin: const EdgeInsets.symmetric(horizontal: 16),
-        padding: const EdgeInsets.symmetric(vertical: 12),
-        decoration: divider
-            ? BoxDecoration(
-                border: Border(top: BorderSide(color: c.line)),
-              )
-            : null,
-        child: Row(
-          children: [
-            CatalogImage(app.icon, width: 40, height: 40),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    app.name,
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  Text(
-                    app.tagline,
-                    style: TextStyle(fontSize: 13, color: c.muted),
-                  ),
-                ],
-              ),
-            ),
-            Icon(Icons.chevron_right_rounded, size: 20, color: c.muted),
-          ],
-        ),
-      ),
-    );
-  }
-
-  void _openPublisher() => Navigator.of(context).push(
-    MaterialPageRoute<void>(
-      builder: (_) => TrackScreen('publisher', child: const PublisherScreen()),
-    ),
-  );
 }
 
 class _NowCard extends StatelessWidget {
@@ -413,51 +327,86 @@ class _NowCard extends StatelessWidget {
               color: c.onHero,
             ),
           ),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      info.title,
-                      style: TextStyle(
-                        fontSize: 26,
-                        height: 1.35,
-                        fontWeight: FontWeight.w700,
-                        color: c.onHero,
-                      ),
-                    ),
-                    Text(
-                      subtitle,
-                      style: TextStyle(fontSize: 14, color: c.onHero),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 12),
-              Container(
-                constraints: const BoxConstraints(minHeight: 48),
-                padding: const EdgeInsets.symmetric(horizontal: 22),
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: c.accent,
-                  borderRadius: BorderRadius.circular(24),
-                ),
-                child: Text(
-                  action,
+          if (largeText(context)) ...[
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  info.title,
                   style: TextStyle(
-                    fontSize: 16,
+                    fontSize: 26,
+                    height: 1.35,
                     fontWeight: FontWeight.w700,
-                    color: c.onAccent,
+                    color: c.onHero,
                   ),
                 ),
+                Text(subtitle, style: TextStyle(fontSize: 14, color: c.onHero)),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Container(
+              constraints: const BoxConstraints(minHeight: 48),
+              padding: const EdgeInsets.symmetric(horizontal: 22),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: c.accent,
+                borderRadius: BorderRadius.circular(24),
               ),
-            ],
-          ),
+              child: Text(
+                action,
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: c.onAccent,
+                ),
+              ),
+            ),
+          ] else
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        info.title,
+                        style: TextStyle(
+                          fontSize: 26,
+                          height: 1.35,
+                          fontWeight: FontWeight.w700,
+                          color: c.onHero,
+                        ),
+                      ),
+                      Text(
+                        subtitle,
+                        style: TextStyle(fontSize: 14, color: c.onHero),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Container(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  padding: const EdgeInsets.symmetric(horizontal: 22),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: c.accent,
+                    borderRadius: BorderRadius.circular(24),
+                  ),
+                  child: Text(
+                    action,
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                      color: c.onAccent,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           const SizedBox(height: 14),
-          ThinBar(done / info.count, track: Colors.white24),
+          ThinBar(done / info.count, track: c.onHero.withAlpha(60)),
         ],
       ),
     );
@@ -630,7 +579,7 @@ Future<void> showUpdateOffer(BuildContext context, Updater updater) async {
       builder: (sheet) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          sheetTitle('فيه نسخة جديدة ${ar(r.versionName)}'),
+          sheetTitle('فيه نسخة جديدة ${r.versionName}'),
           Text(
             r.notes.isEmpty ? 'تحسينات وإصلاحات' : r.notes,
             style: const TextStyle(fontSize: 16, height: 1.8),

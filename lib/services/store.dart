@@ -85,6 +85,16 @@ class Store {
   set fontStep(int v) => _p.setInt('fontStep', v);
   double get fontSize => fontSizes[fontStep.clamp(0, fontSizes.length - 1)];
 
+  /// Bumped when the person picks another look.
+  static final themeRevision = ValueNotifier<int>(0);
+
+  /// `light`, `dark`, or `system` (follow the phone).
+  String get theme => _p.getString('theme') ?? 'system';
+  set theme(String v) {
+    _p.setString('theme', v);
+    themeRevision.value++;
+  }
+
   bool get onboarded => _p.getBool('onboarded') ?? false;
   set onboarded(bool v) => _p.setBool('onboarded', v);
 

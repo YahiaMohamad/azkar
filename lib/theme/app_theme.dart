@@ -69,6 +69,10 @@ class AppColors extends ThemeExtension<AppColors> {
       t < .5 || other == null ? this : other;
 }
 
+/// The phone's text is set very large, so rows of things stack up.
+bool largeText(BuildContext context) =>
+    MediaQuery.textScalerOf(context).scale(10) > 13;
+
 extension AppColorsContext on BuildContext {
   AppColors get colors => Theme.of(this).extension<AppColors>()!;
 }
