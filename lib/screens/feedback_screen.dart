@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../services/account.dart';
 import '../services/insider.dart';
 import '../services/platform.dart';
+import '../services/store.dart';
 import '../theme/app_theme.dart';
 
 /// «ابعت رأيك أو مشكلة». Anonymous unless the person adds an email.
@@ -29,7 +30,11 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
   @override
   void initState() {
     super.initState();
-    _text.addListener(() => setState(() {}));
+    _text.text = Store.instance.feedbackDraft;
+    _text.addListener(() {
+      Store.instance.feedbackDraft = _text.text;
+      setState(() {});
+    });
     widget.screenshot?.then((png) {
       if (mounted) setState(() => _screen = png);
     });
@@ -79,6 +84,7 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
           : _email.text.trim(),
       image: _image,
     );
+    if (ok) Store.instance.feedbackDraft = '';
     setState(() {
       _done = ok;
       _failed = !ok;

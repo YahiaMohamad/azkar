@@ -509,6 +509,8 @@ class UpdateBanner extends StatelessWidget {
           action: 'ثبّته',
           onAction: updater.install,
         );
+      case UpdatePhase.installing:
+        return card('بيتحدّث دلوقتي، هيتقفل', 'افتحه تاني بعد ثواني.');
       case UpdatePhase.failed:
         return card(
           'التحديث مانزلش',

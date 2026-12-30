@@ -127,6 +127,10 @@ class Store {
   int get lastUpdateCheck => _p.getInt('updateCheck') ?? 0;
   set lastUpdateCheck(int v) => _p.setInt('updateCheck', v);
   String? get knownRelease => _p.getString('knownRelease');
+
+  /// Words typed in the feedback form, kept: an update closes the app.
+  String get feedbackDraft => _p.getString('feedbackDraft') ?? '';
+  set feedbackDraft(String v) => _p.setString('feedbackDraft', v);
   set knownRelease(String? v) =>
       v == null ? _p.remove('knownRelease') : _p.setString('knownRelease', v);
 

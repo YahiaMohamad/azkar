@@ -36,7 +36,9 @@ class TumaaninaApp extends StatefulWidget {
 class _TumaaninaAppState extends State<TumaaninaApp>
     with WidgetsBindingObserver {
   final _navigator = GlobalKey<NavigatorState>();
+  final _messenger = GlobalKey<ScaffoldMessengerState>();
   Map<int, CategoryInfo>? _library;
+  UpdatePhase _phase = UpdatePhase.none;
   bool _failed = false;
 
   @override
@@ -46,6 +48,7 @@ class _TumaaninaAppState extends State<TumaaninaApp>
       if (call.method == 'openCategory') _openCategory(call.arguments as int);
     };
     Updater.instance.listen();
+    Updater.instance.addListener(_warnBeforeClosing);
     _load();
     WidgetsBinding.instance.addObserver(this);
     Insider.instance.start();
@@ -54,6 +57,7 @@ class _TumaaninaAppState extends State<TumaaninaApp>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    Updater.instance.removeListener(_warnBeforeClosing);
     super.dispose();
   }
 
@@ -61,6 +65,20 @@ class _TumaaninaAppState extends State<TumaaninaApp>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) Insider.instance.start();
     if (state == AppLifecycleState.paused) Insider.instance.stop();
+  }
+
+  /// The update may land while the person is on any page.
+  void _warnBeforeClosing() {
+    final phase = Updater.instance.phase;
+    if (phase == _phase) return;
+    _phase = phase;
+    if (phase != UpdatePhase.installing) return;
+    _messenger.currentState?.showSnackBar(
+      const SnackBar(
+        content: Text('بيتحدّث دلوقتي، هيتقفل. افتحه تاني بعد ثواني.'),
+        duration: Duration(seconds: 8),
+      ),
+    );
   }
 
   Future<void> _load() async {
@@ -111,6 +129,7 @@ class _TumaaninaAppState extends State<TumaaninaApp>
         title: 'طمأنينة',
         debugShowCheckedModeBanner: false,
         navigatorKey: _navigator,
+        scaffoldMessengerKey: _messenger,
         theme: AppTheme.light,
         darkTheme: AppTheme.dark,
         themeMode: switch (Store.instance.theme) {

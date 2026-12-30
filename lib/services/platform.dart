@@ -82,6 +82,10 @@ class Native {
   static Future<bool> canInstall() async =>
       await _call<bool>('canInstall') ?? true;
   static Future<void> openInstallSettings() => _call('openInstallSettings');
+
+  /// Our own update, without a confirmation where Android allows it.
+  static Future<bool> installSelf(String path) async =>
+      await _call<bool>('installSelf', path) ?? false;
   static Future<bool> install(String path) async =>
       await _call<bool>('install', path) ?? false;
 

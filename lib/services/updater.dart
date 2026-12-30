@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -51,7 +52,15 @@ class Release {
 
 enum CheckResult { available, upToDate, offline }
 
-enum UpdatePhase { none, available, downloading, ready, failed, noSpace }
+enum UpdatePhase {
+  none,
+  available,
+  downloading,
+  ready,
+  installing,
+  failed,
+  noSpace,
+}
 
 class Updater extends ChangeNotifier {
   Updater._();
@@ -61,6 +70,13 @@ class Updater extends ChangeNotifier {
   Release? release;
   double progress = 0;
   String? _file;
+
+  /// Set when the quiet install did not work: then Android's own screen is used.
+  bool _askAndroid = false;
+  Timer? _stuck;
+
+  /// Time to read «هيتقفل» before the app is replaced.
+  static const notice = Duration(milliseconds: 1500);
 
   /// Set once after an update has been installed, for the home screen to say so.
   Release? justInstalled;
@@ -162,7 +178,27 @@ class Updater extends ChangeNotifier {
   }
 
   Future<void> install() async {
-    if (_file != null) await Native.install(_file!);
+    final file = _file;
+    if (file == null || phase == UpdatePhase.installing) return;
+    if (_askAndroid) {
+      await Native.install(file);
+      return;
+    }
+    _set(UpdatePhase.installing);
+    await Future<void>.delayed(notice);
+    // Still here long after: offer the ordinary way instead.
+    _stuck?.cancel();
+    _stuck = Timer(const Duration(seconds: 30), () => _notInstalled(true));
+    if (!await Native.installSelf(file)) {
+      _notInstalled(true);
+      await Native.install(file);
+    }
+  }
+
+  void _notInstalled(bool askAndroid) {
+    _stuck?.cancel();
+    if (askAndroid) _askAndroid = true;
+    if (phase == UpdatePhase.installing) _set(UpdatePhase.ready);
   }
 
   Future<dynamic> _onNative(MethodCall call) async {
@@ -175,6 +211,8 @@ class Updater extends ChangeNotifier {
         args['package'] as String,
         (args['progress'] as num).toDouble(),
       );
+    } else if (call.method == 'installResult') {
+      _notInstalled(call.arguments == 'failed');
     } else {
       await onOtherCall?.call(call);
     }
@@ -194,6 +232,8 @@ class Updater extends ChangeNotifier {
   void debugSet(UpdatePhase p, [Release? r, double value = 0]) {
     release = r ?? release;
     progress = value;
+    _stuck?.cancel();
+    _askAndroid = false;
     _set(p);
   }
 }

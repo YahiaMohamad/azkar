@@ -304,6 +304,60 @@ void main() {
     Updater.instance.debugSet(UpdatePhase.none);
   });
 
+  testWidgets('an update replaces the app quietly, else asks Android', (
+    tester,
+  ) async {
+    await _prefs();
+    final calls = <String>[];
+    var quiet = true;
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(Native.channel, (call) async {
+      calls.add(call.method);
+      if (call.method == 'download') return '/tmp/new.apk';
+      if (call.method == 'installSelf') return quiet;
+      return true;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(
+        Native.channel,
+        (call) async => null,
+      ),
+    );
+    final updater = Updater.instance;
+    const release = Release(3050, '9.0.0', 'u', 'h', '', 1000);
+
+    updater.debugSet(UpdatePhase.available, release);
+    final first = updater.download();
+    await tester.pump();
+    expect(updater.phase, UpdatePhase.installing);
+    expect(calls, isNot(contains('installSelf')));
+    await tester.pump(Updater.notice);
+    await first;
+    expect(calls.where((c) => c.startsWith('install')), ['installSelf']);
+
+    // Android never replaced us: the button comes back and uses its screen.
+    await tester.pump(const Duration(seconds: 31));
+    expect(updater.phase, UpdatePhase.ready);
+    calls.clear();
+    await updater.install();
+    expect(calls, ['install']);
+
+    // The session cannot be made at all: Android's screen at once.
+    quiet = false;
+    calls.clear();
+    updater.debugSet(UpdatePhase.available, release);
+    final second = updater.download();
+    await tester.pump();
+    await tester.pump(Updater.notice);
+    await second;
+    expect(calls.where((c) => c.startsWith('install')), [
+      'installSelf',
+      'install',
+    ]);
+    updater.debugSet(UpdatePhase.none);
+  });
+
   testWidgets('screens: home resumed with update, dark', (tester) async {
     await _prefs();
     await _phone(tester);

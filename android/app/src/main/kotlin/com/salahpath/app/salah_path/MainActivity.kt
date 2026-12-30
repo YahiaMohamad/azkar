@@ -69,6 +69,7 @@ class MainActivity : FlutterActivity() {
         launchCategory = category(intent)
         channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "tumaanina/native")
         channel?.setMethodCallHandler(::handle)
+        SelfInstall.onResult = { runOnUiThread { channel?.invokeMethod("installResult", it) } }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -161,6 +162,10 @@ class MainActivity : FlutterActivity() {
                 call.argument("url")!!, call.argument("sha256")!!, call.argument<Number>("size")!!.toLong(),
                 call.argument("package"), result,
             )
+            "installSelf" -> thread {
+                val started = SelfInstall.start(applicationContext, File(call.arguments as String))
+                runOnUiThread { result.success(started) }
+            }
             "install" -> {
                 val apk = File(call.arguments as String)
                 val uri = FileProvider.getUriForFile(this, "$packageName.files", apk)
