@@ -46,11 +46,6 @@ class PublisherScreen extends StatelessWidget {
                 );
               },
             ),
-            const SizedBox(height: 14),
-            Text(
-              'بنعدّ أرقام استخدام ونوع الموبايل من غير أسماء ولا محتوى، عشان نحسّن التطبيق.',
-              style: TextStyle(fontSize: 13, color: c.muted),
-            ),
             const SizedBox(height: 32),
             const Center(child: NoonMark(size: 64)),
             const Center(child: Wordmark(size: 24)),

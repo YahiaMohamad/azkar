@@ -393,6 +393,7 @@ void main() {
       'com.tathbeet.app',
       'com.salahpath.app.adhan',
       'com.mashhood.app',
+      'com.mithqal.app',
     ]);
     final bad = Catalog.parse(
       '{"publisher":{},"apps":[{"id":"x","name":"x","icon":"../a.png",'
@@ -413,7 +414,7 @@ void main() {
     await _phone(tester);
     await tester.pumpWidget(_app(const AppsScreen()));
     await tester.pumpAndSettle();
-    expect(find.text('تثبيت الحفظ'), findsOneWidget);
+    expect(find.text('تثبيت'), findsOneWidget);
     // Sign-in stays hidden until Firebase is set up.
     expect(find.text('ادخل بجوجل'), findsNothing);
     await _shot(tester, 'publisher');
