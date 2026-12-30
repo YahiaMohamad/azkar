@@ -11,9 +11,20 @@ import '../widgets/catalog_image.dart';
 import '../widgets/top_actions.dart';
 import 'home_screen.dart';
 
-/// «تطبيقاتنا»: our other apps, cards first.
+/// «تطبيقاتنا»: our other apps, cards first. «عن الناشر» is the same list
+/// under the publisher's words.
 class AppsScreen extends StatefulWidget {
-  const AppsScreen({super.key});
+  const AppsScreen({
+    super.key,
+    this.title = 'تطبيقاتنا',
+    this.above,
+    this.below,
+  });
+
+  final String title;
+
+  /// What goes above and under the cards, once the catalogue is read.
+  final List<Widget> Function(Catalog catalog)? above, below;
 
   @override
   State<AppsScreen> createState() => _AppsScreenState();
@@ -80,15 +91,18 @@ class _AppsScreenState extends State<AppsScreen> with WidgetsBindingObserver {
     return Scaffold(
       appBar: AppBar(
         titleSpacing: 0,
-        title: const Text('تطبيقاتنا'),
+        title: Text(widget.title),
         actions: const [FeedbackButton(), SizedBox(width: 4)],
       ),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
           children: [
-            if (catalog != null)
+            if (catalog != null) ...[
+              ...?widget.above?.call(catalog),
               for (final app in catalog.apps) _card(c, app),
+              ...?widget.below?.call(catalog),
+            ],
           ],
         ),
       ),

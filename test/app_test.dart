@@ -422,6 +422,25 @@ void main() {
     await _shot(tester, 'publisher_more');
   });
 
+  testWidgets('about: the publisher first, then the cards', (tester) async {
+    await _prefs();
+    await _phone(tester);
+    final catalog = Catalog.parse(
+      File('assets/catalog/apps.json').readAsStringSync(),
+    )!;
+    await tester.pumpWidget(_app(const PublisherScreen()));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getTopLeft(find.text(catalog.publisher)).dy,
+      lessThan(tester.getTopLeft(find.text('تثبيت')).dy),
+    );
+    expect(find.textContaining('بنعدّ'), findsNothing);
+    await _shot(tester, 'about');
+    await tester.pumpWidget(_app(const AppsScreen(key: ValueKey('cards'))));
+    await tester.pumpAndSettle();
+    expect(find.text(catalog.publisher), findsNothing);
+  });
+
   group('our other apps', () {
     const id = 'com.mashhood.app';
     const good =

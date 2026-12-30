@@ -1,65 +1,40 @@
 import 'package:flutter/material.dart';
 
-import '../services/catalog.dart';
 import '../theme/app_theme.dart';
 import '../widgets/brand.dart';
-import '../widgets/top_actions.dart';
+import 'apps_screen.dart';
 
-/// «عن الناشر»: who makes the app.
+/// «عن الناشر»: who makes the app, then our other apps.
 class PublisherScreen extends StatelessWidget {
   const PublisherScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    return Scaffold(
-      appBar: AppBar(
-        titleSpacing: 0,
-        title: const Text('عن الناشر'),
-        actions: const [FeedbackButton(), SizedBox(width: 4)],
-      ),
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
-          children: [
-            FutureBuilder<Catalog?>(
-              future: CatalogRepo.local(),
-              builder: (context, snapshot) {
-                final catalog = snapshot.data;
-                if (catalog == null) return const SizedBox.shrink();
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      catalog.publisher,
-                      style: const TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      catalog.about,
-                      style: const TextStyle(fontSize: 16, height: 1.8),
-                    ),
-                  ],
-                );
-              },
-            ),
-            const SizedBox(height: 32),
-            const Center(child: NoonMark(size: 64)),
-            const Center(child: Wordmark(size: 24)),
-            const SizedBox(height: 8),
-            const NameVerse(),
-            const SizedBox(height: 12),
-            Text(
-              'الأذكار والأدعية كلها شغالة من غير نت، ومن غير إعلانات.',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 14, color: c.muted),
-            ),
-          ],
+    return AppsScreen(
+      title: 'عن الناشر',
+      above: (catalog) => [
+        Text(
+          catalog.publisher,
+          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
         ),
-      ),
+        const SizedBox(height: 4),
+        Text(catalog.about, style: const TextStyle(fontSize: 16, height: 1.8)),
+        const SizedBox(height: 18),
+      ],
+      below: (_) => [
+        const SizedBox(height: 22),
+        const Center(child: NoonMark(size: 64)),
+        const Center(child: Wordmark(size: 24)),
+        const SizedBox(height: 8),
+        const NameVerse(),
+        const SizedBox(height: 12),
+        Text(
+          'الأذكار والأدعية كلها شغالة من غير نت، ومن غير إعلانات.',
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: 14, color: c.muted),
+        ),
+      ],
     );
   }
 }
