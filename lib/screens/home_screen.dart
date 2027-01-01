@@ -7,6 +7,7 @@ import '../services/store.dart';
 import '../services/updater.dart';
 import '../theme/app_theme.dart';
 import '../widgets/brand.dart';
+import '../widgets/family_tail.dart';
 import '../widgets/top_actions.dart';
 import '../services/insider.dart';
 import 'settings_screen.dart';
@@ -43,7 +44,7 @@ Future<void> checkForUpdateNow(BuildContext context) async {
     SnackBar(
       content: Text(
         result == CheckResult.upToDate
-            ? 'انت على آخر نسخة.'
+            ? 'انت على أحدث نسخة ✓'
             : 'محتاج نت عشان نشوف. جرّب لما يكون فيه.',
       ),
     ),
@@ -202,8 +203,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               ),
             ),
           ],
-          const SizedBox(height: 28),
-          const NameVerse(size: 19),
+          const FamilyTail(),
         ],
       ),
     );

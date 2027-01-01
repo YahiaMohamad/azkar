@@ -50,6 +50,10 @@ class Release {
   }
 }
 
+/// The build being tried, under a pre-release that never moves.
+const betaJson =
+    'https://github.com/YahiaMohamad/azkar/releases/download/beta/latest.json';
+
 enum CheckResult { available, upToDate, offline }
 
 enum UpdatePhase {
@@ -93,7 +97,10 @@ class Updater extends ChangeNotifier {
     var reached = true;
     if (force ||
         now - store.lastUpdateCheck > const Duration(hours: 1).inMilliseconds) {
-      final fetched = await _fetch('$releasesPage/download/latest.json');
+      final fetched = newest(
+        await fetch('$releasesPage/download/latest.json'),
+        store.beta ? await fetch(betaJson) : null,
+      );
       reached = fetched != null;
       if (fetched != null) {
         store.lastUpdateCheck = now;
@@ -124,6 +131,31 @@ class Updater extends ChangeNotifier {
         ? known
         : Release(current, '', '', '', '', 0);
     notifyListeners();
+  }
+
+  /// Whichever of the two has the larger version code; either may be missing.
+  static String? newest(String? public, String? trial) {
+    final a = public == null ? null : Release.parse(public);
+    final b = trial == null ? null : Release.parse(trial);
+    if (b == null) return public;
+    return a == null || b.versionCode > a.versionCode ? trial : public;
+  }
+
+  /// Swapped in tests.
+  @visibleForTesting
+  Future<String?> Function(String url)? debugFetch;
+
+  Future<String?> fetch(String url) => debugFetch?.call(url) ?? _fetch(url);
+
+  /// Joining or leaving the trial builds: what was known no longer holds.
+  void setBeta(bool on) {
+    Store.instance
+      ..beta = on
+      ..knownRelease = null
+      ..lastUpdateCheck = 0
+      ..updateHiddenUntil = 0;
+    release = null;
+    _set(UpdatePhase.none);
   }
 
   Future<String?> _fetch(String url) async {

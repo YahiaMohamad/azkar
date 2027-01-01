@@ -292,7 +292,7 @@ class MainActivity : FlutterActivity() {
                 val got = digest.digest().joinToString("") { "%02x".format(it) }
                 if (!got.equals(sha256, ignoreCase = true)) {
                     failure = "hash"
-                } else if (app != null && packageManager.getPackageArchiveInfo(out.path, 0)?.packageName != app) {
+                } else if (packageManager.getPackageArchiveInfo(out.path, 0)?.packageName != (app ?: packageName)) {
                     failure = "package"
                 }
             } catch (_: Exception) {

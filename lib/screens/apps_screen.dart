@@ -19,7 +19,11 @@ class AppsScreen extends StatefulWidget {
     this.title = 'تطبيقاتنا',
     this.above,
     this.below,
+    this.focus,
   });
+
+  /// The app whose card to scroll to.
+  final String? focus;
 
   final String title;
 
@@ -32,6 +36,8 @@ class AppsScreen extends StatefulWidget {
 
 class _AppsScreenState extends State<AppsScreen> with WidgetsBindingObserver {
   Catalog? _catalog;
+  final _focused = GlobalKey();
+  bool _scrolled = false;
   Map<String, int> _installed = {};
   Map<String, AppVersion> _versions = {};
   final _downloads = FamilyDownloads.instance;
@@ -72,6 +78,14 @@ class _AppsScreenState extends State<AppsScreen> with WidgetsBindingObserver {
   Future<void> _show(Catalog? catalog) async {
     if (catalog == null || !mounted) return;
     setState(() => _catalog = catalog);
+    if (widget.focus != null && !_scrolled) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final card = _focused.currentContext;
+        if (card == null || !card.mounted) return;
+        _scrolled = true;
+        Scrollable.ensureVisible(card);
+      });
+    }
     await _checkInstalled();
   }
 
@@ -96,11 +110,19 @@ class _AppsScreenState extends State<AppsScreen> with WidgetsBindingObserver {
       ),
       body: SafeArea(
         child: ListView(
+          // Build the cards below too, so there is something to scroll to.
+          scrollCacheExtent: widget.focus == null
+              ? null
+              : const ScrollCacheExtent.pixels(10000),
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
           children: [
             if (catalog != null) ...[
               ...?widget.above?.call(catalog),
-              for (final app in catalog.apps) _card(c, app),
+              for (final app in catalog.apps)
+                KeyedSubtree(
+                  key: app.id == widget.focus ? _focused : null,
+                  child: _card(c, app),
+                ),
               ...?widget.below?.call(catalog),
             ],
           ],

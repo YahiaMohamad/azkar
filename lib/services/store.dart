@@ -131,6 +131,11 @@ class Store {
   /// Words typed in the feedback form, kept: an update closes the app.
   String get feedbackDraft => _p.getString('feedbackDraft') ?? '';
   set feedbackDraft(String v) => _p.setString('feedbackDraft', v);
+
+  /// Trial builds, for who asks for them.
+  bool get beta => _p.getBool('beta') ?? false;
+  set beta(bool v) => _p.setBool('beta', v);
+
   set knownRelease(String? v) =>
       v == null ? _p.remove('knownRelease') : _p.setString('knownRelease', v);
 

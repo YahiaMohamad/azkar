@@ -2,6 +2,8 @@ name: build
 
 # Every push is tested and built. A release reaches phones only when the commit
 # message starts with "release:", with the notes taken from release-notes.txt.
+# "test:" makes a pre-release for those who switched trial builds on, and
+# "promote: test-N" gives that very build to everyone (family.md §1-د).
 on:
   push:
   workflow_dispatch:
@@ -11,6 +13,7 @@ permissions:
 
 jobs:
   apk:
+    if: ${{ !startsWith(github.event.head_commit.message, 'promote:') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -101,3 +104,38 @@ jobs:
             '{versionCode:$code, versionName:$name, apkUrl:$url, sha256:$sha, notes_ar:$notes, sizeBytes:$size}' > latest.json
           gh release create "$TAG" tumaanina.apk latest.json --target "$GITHUB_SHA" --latest \
             --title "طمأنينة $VER" --notes-file release-notes.txt
+
+      # The app with trial builds on reads latest.json from the fixed
+      # pre-release called "beta"; releases/latest never sees either.
+      - name: Publish a test build
+        if: github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'test:')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="test-$GITHUB_RUN_NUMBER"
+          VER=$(sed -n 's/^version: \([^+]*\).*/\1/p' pubspec.yaml)
+          jq -n --argjson code $((3000 + GITHUB_RUN_NUMBER)) --arg name "$VER (تجربة $GITHUB_RUN_NUMBER)" \
+            --arg url "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/tumaanina.apk" \
+            --arg sha "$(sha256sum tumaanina.apk | cut -d' ' -f1)" \
+            --arg notes "$(cat release-notes.txt)" \
+            --argjson size "$(stat -c %s tumaanina.apk)" \
+            '{versionCode:$code, versionName:$name, apkUrl:$url, sha256:$sha, notes_ar:$notes, sizeBytes:$size}' > latest.json
+          gh release create "$TAG" tumaanina.apk latest.json --target "$GITHUB_SHA" \
+            --prerelease --latest=false --title "نسخة تجربة $GITHUB_RUN_NUMBER" \
+            --notes-file release-notes.txt
+          gh release view beta >/dev/null 2>&1 || gh release create beta --target "$GITHUB_SHA" \
+            --prerelease --latest=false --title "التجريبية" --notes "ملف النسخة التجريبية الحالية."
+          gh release upload beta latest.json --clobber
+
+  # "promote: test-N" makes the tried build the latest, without building again.
+  promote:
+    if: github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'promote:')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Make the tried build the latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          TAG=$(printf '%s' "$MESSAGE" | head -1 | grep -oE 'test-[0-9]+')
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --prerelease=false --latest

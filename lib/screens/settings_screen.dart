@@ -138,6 +138,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 () => checkForUpdateNow(context),
                 subtitle: _version.isEmpty ? null : 'النسخة $_version',
               ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                secondary: Icon(
+                  Icons.science_outlined,
+                  color: context.colors.primary,
+                ),
+                title: const Text('النسخ التجريبية'),
+                subtitle: const Text(
+                  'توصلك الجديد قبل الكل، وممكن يكون فيه أعطال.',
+                ),
+                value: Store.instance.beta,
+                // Not while an update is on its way.
+                onChanged:
+                    updater.phase == UpdatePhase.downloading ||
+                        updater.phase == UpdatePhase.installing
+                    ? null
+                    : updater.setBeta,
+              ),
               _row(
                 Icons.help_outline_rounded,
                 'اشرح لي التطبيق',

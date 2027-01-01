@@ -495,6 +495,131 @@ void main() {
     expect(find.text(catalog.publisher), findsNothing);
   });
 
+  test('the newer of the release and the trial build wins', () {
+    String at(int code) => json.encode({
+      'versionCode': code,
+      'versionName': '$code',
+      'apkUrl':
+          'https://github.com/YahiaMohamad/azkar/releases/download/x/a.apk',
+      'sha256': 'h',
+    });
+    expect(Updater.newest(at(2), null), at(2));
+    expect(Updater.newest(at(2), at(3)), at(3));
+    expect(Updater.newest(at(4), at(3)), at(4));
+    expect(Updater.newest(null, at(3)), at(3));
+    expect(Updater.newest(at(2), 'junk'), at(2));
+  });
+
+  testWidgets('trial builds are looked at only when switched on', (
+    tester,
+  ) async {
+    await _prefs();
+    final updater = Updater.instance;
+    final asked = <String>[];
+    updater.debugFetch = (url) async {
+      asked.add(url);
+      return null;
+    };
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(
+      Native.channel,
+      (call) async => call.method == 'versionCode' ? 3000 : null,
+    );
+    addTearDown(() {
+      updater.debugFetch = null;
+      messenger.setMockMethodCallHandler(Native.channel, (call) async => null);
+    });
+    expect(Store.instance.beta, isFalse);
+    await updater.check(force: true);
+    expect(asked, isNot(contains(betaJson)));
+    updater.setBeta(true);
+    await updater.check(force: true);
+    expect(asked, contains(betaJson));
+  });
+
+  testWidgets('home ends with our apps: open, or show the card', (
+    tester,
+  ) async {
+    await _prefs();
+    await _phone(tester);
+    final calls = <MethodCall>[];
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(Native.channel, (call) async {
+      calls.add(call);
+      if (call.method == 'installedVersion') {
+        return call.arguments == 'com.tathbeet.app' ? 1 : 0;
+      }
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(
+        Native.channel,
+        (call) async => null,
+      ),
+    );
+    await tester.pumpWidget(_app(HomeScreen(library: _library)));
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView), const Offset(0, -3000));
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView), const Offset(0, -3000));
+    await tester.pumpAndSettle();
+    await _shot(tester, 'tail_light');
+    expect(
+      find.byKey(const ValueKey('tail-com.salahpath.app.azkar')),
+      findsNothing,
+    );
+    expect(find.byIcon(Icons.file_download_outlined), findsNWidgets(3));
+    await tester.tap(find.byKey(const ValueKey('tail-com.tathbeet.app')));
+    await tester.pumpAndSettle();
+    expect(calls.where((c) => c.method == 'openApp'), hasLength(1));
+    await tester.tap(find.byKey(const ValueKey('tail-com.mithqal.app')));
+    await tester.pumpAndSettle();
+    expect(find.byType(AppsScreen), findsOneWidget);
+    expect(find.text('مثقال').hitTestable(), findsOneWidget);
+  });
+
+  for (final (name, mode, scale) in [
+    ('tail_dark', ThemeMode.dark, 1.0),
+    ('tail_big', ThemeMode.light, 2.0),
+  ]) {
+    testWidgets('screens: $name', (tester) async {
+      await _prefs();
+      await _phone(tester);
+      tester.view.physicalSize = const Size(360, 780) * 2;
+      tester.view.devicePixelRatio = 2;
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpWidget(_app(HomeScreen(library: _library), mode: mode));
+      await tester.pumpAndSettle();
+      await tester.drag(find.byType(ListView), const Offset(0, -6000));
+      await tester.pumpAndSettle();
+      await tester.drag(find.byType(ListView), const Offset(0, -6000));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('عن الناشر'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.drag(find.byType(ListView), const Offset(0, -500));
+      await tester.pumpAndSettle();
+      expect(find.text('عن الناشر').hitTestable(), findsOneWidget);
+      await _shot(tester, name);
+    });
+  }
+
+  testWidgets('screens: settings with trial builds', (tester) async {
+    await _prefs();
+    await _phone(tester);
+    await tester.pumpWidget(_app(SettingsScreen(library: _library)));
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView).first, const Offset(0, -2000));
+    await tester.pumpAndSettle();
+    expect(find.text('النسخ التجريبية'), findsOneWidget);
+    await _shot(tester, 'settings_beta');
+  });
+
   group('our other apps', () {
     const id = 'com.mashhood.app';
     const good =
