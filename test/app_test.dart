@@ -17,6 +17,7 @@ import 'package:salah_path/screens/settings_screen.dart';
 import 'package:salah_path/screens/search_screen.dart';
 import 'package:salah_path/screens/home_screen.dart';
 import 'package:salah_path/screens/onboarding_screen.dart';
+import 'package:salah_path/screens/opening_screen.dart';
 import 'package:salah_path/screens/reader_screen.dart';
 import 'package:salah_path/services/display.dart';
 import 'package:salah_path/services/library.dart';
@@ -24,6 +25,7 @@ import 'package:salah_path/services/platform.dart';
 import 'package:salah_path/services/store.dart';
 import 'package:salah_path/services/updater.dart';
 import 'package:salah_path/theme/app_theme.dart';
+import 'package:salah_path/widgets/brand.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Screenshots are only compared on the machine that made them: set SHOTS=1.
@@ -618,6 +620,23 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('النسخ التجريبية'), findsOneWidget);
     await _shot(tester, 'settings_beta');
+  });
+
+  testWidgets('opening: mark, name and verse together, a tap skips', (
+    tester,
+  ) async {
+    await _prefs();
+    await _phone(tester);
+    tester.view.physicalSize = const Size(360, 780) * 2;
+    tester.view.devicePixelRatio = 2;
+    var done = 0;
+    await tester.pumpWidget(_app(OpeningScreen(onDone: () => done++)));
+    await tester.pumpAndSettle();
+    await _shot(tester, 'opening');
+    expect(find.text('طمأنينة'), findsOneWidget);
+    expect(find.byType(NameVerse), findsOneWidget);
+    await tester.tap(find.byType(OpeningScreen));
+    expect(done, 1);
   });
 
   group('our other apps', () {

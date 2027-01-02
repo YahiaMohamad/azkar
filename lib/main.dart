@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'screens/home_screen.dart';
 import 'screens/onboarding_screen.dart';
+import 'screens/opening_screen.dart';
 import 'screens/reader_screen.dart';
 import 'screens/signin_screen.dart';
 import 'services/account.dart';
@@ -40,6 +43,8 @@ class _TumaaninaAppState extends State<TumaaninaApp>
   Map<int, CategoryInfo>? _library;
   UpdatePhase _phase = UpdatePhase.none;
   bool _failed = false;
+  bool _opening = true;
+  Timer? _openingTimer;
 
   @override
   void initState() {
@@ -49,6 +54,7 @@ class _TumaaninaAppState extends State<TumaaninaApp>
     };
     Updater.instance.listen();
     Updater.instance.addListener(_warnBeforeClosing);
+    _openingTimer = Timer(OpeningScreen.stay, _opened);
     _load();
     WidgetsBinding.instance.addObserver(this);
     Insider.instance.start();
@@ -58,6 +64,7 @@ class _TumaaninaAppState extends State<TumaaninaApp>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     Updater.instance.removeListener(_warnBeforeClosing);
+    _openingTimer?.cancel();
     super.dispose();
   }
 
@@ -65,6 +72,11 @@ class _TumaaninaAppState extends State<TumaaninaApp>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) Insider.instance.start();
     if (state == AppLifecycleState.paused) Insider.instance.stop();
+  }
+
+  void _opened() {
+    _openingTimer?.cancel();
+    if (mounted && _opening) setState(() => _opening = false);
   }
 
   /// The update may land while the person is on any page.
@@ -89,6 +101,8 @@ class _TumaaninaAppState extends State<TumaaninaApp>
       // Opened from a shortcut, the widget or a reminder.
       final id = await Native.takeLaunchCategory();
       if (id != null) {
+        // They asked for a page of adhkar: nothing stands before it.
+        _opened();
         WidgetsBinding.instance.addPostFrameCallback((_) => _openCategory(id));
       }
     } catch (_) {
@@ -100,7 +114,8 @@ class _TumaaninaAppState extends State<TumaaninaApp>
     final library = _library;
     if (library == null || !library.containsKey(id)) return;
     Store.instance.onboarded = true;
-    setState(() {});
+    _openingTimer?.cancel();
+    setState(() => _opening = false);
     _navigator.currentState
       ?..popUntil((r) => r.isFirst)
       ..push(categoryRoute(library, id));
@@ -162,6 +177,8 @@ class _TumaaninaAppState extends State<TumaaninaApp>
                   ),
                 ),
               )
+            : _opening
+            ? OpeningScreen(onDone: _opened)
             : library == null
             ? const Scaffold()
             : _first(library),
